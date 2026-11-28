@@ -111,6 +111,10 @@
   .aviso { max-width: 560px; margin: 12px auto 0; padding: 12px 14px; border-radius: var(--radius);
     background: var(--wait-bg); color: var(--wait); font-size: 14px; font-weight: 600; }
   @media (max-width: 592px) { .aviso { margin: 12px 16px 0; } }
+  .aviso.nueva { background: var(--card); color: var(--ink); border: 2px solid var(--accent); font-weight: 400; }
+  .aviso.nueva b { color: var(--accent); }
+  .aviso.nueva .botones { display: flex; gap: 8px; margin-top: 10px; }
+  .aviso.nueva .botones button { flex: 1; padding: 11px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; }
   input[readonly] { opacity: .7; }
   .separador { text-align: center; color: var(--muted); margin: 16px 0; }
   #btnSoloCelu small { font-weight: 400; color: var(--muted); }
@@ -221,6 +225,7 @@
     </div>
   </header>
 
+  <div class="aviso nueva" id="avisoVersion" role="status" hidden></div>
   <div class="aviso" id="avisoLicencia" hidden></div>
 
   <main class="wrap" id="lista"></main>
@@ -352,8 +357,11 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
-  // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app.
-  const VERSION = '4.3';
+  // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
+  // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
+  const VERSION = '4.4';
+  // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
+  const NOVEDADES = 'Ahora Tildá te avisa sola cuando hay una versión nueva.';
 
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -1420,9 +1428,83 @@
   setInterval(() => { if (document.visibilityState === 'visible') verificarLicencia(); }, 60000);
 
   // Guarda la app en el celu para que abra sin internet.
+  // (El "?v=3" identifica al guardián nuevo, el que deja pasar la búsqueda de versiones.)
+  const SW_URL = 'sw.js?v=3';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register(SW_URL).catch(() => {});
   }
+
+  /* ---------- Aviso de versión nueva ----------
+     Cada tanto mira si en GitHub hay un index.html con otra VERSION. Si hay, muestra un cartel
+     con "Actualizar": guarda la página nueva en el celu y recarga (los pendientes no se pierden,
+     están guardados en el celu). Después de actualizar muestra una vez las NOVEDADES. */
+  let ultimaBusqueda = 0, versionNueva = null;
+  async function buscarVersionNueva(urgente) {
+    if (!navigator.onLine || document.visibilityState !== 'visible' || versionNueva) return;
+    if (!urgente && Date.now() - ultimaBusqueda < 5 * 60000) return;
+    // Si el celu todavía tiene el guardián viejo, esperamos a la próxima apertura (ya viene el nuevo).
+    const ctrl = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    if (ctrl && !ctrl.scriptURL.endsWith(SW_URL)) return;
+    ultimaBusqueda = Date.now();
+    try {
+      const res = await fetch('./index.html?buscar-version=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const html = await res.text();
+      const m = html.match(/const VERSION = '([^']+)'/);
+      if (!m || m[1] === VERSION) return;
+      versionNueva = { numero: m[1], html };
+      pintarAvisoVersion();
+    } catch (e) {}
+  }
+
+  function pintarAvisoVersion() {
+    const el = $('#avisoVersion');
+    if (versionNueva) {
+      el.innerHTML = '✨ <b>Hay una versión nueva de Tildá</b> (' + esc(versionNueva.numero) + ').'
+        + '<div class="botones"><button type="button" class="pri" data-act="actualizar">Actualizar ahora</button></div>';
+      el.hidden = false; return;
+    }
+    // (Quien ya la usaba desde antes de este aviso no tiene 'versionVista', pero sí 'ultimoLocal'.)
+    const vista = LS.get('versionVista', LS.get('ultimoLocal', null) ? 'anterior' : null);
+    if (vista !== VERSION) {
+      LS.set('versionVista', VERSION);
+      // Solo a quien ya la usaba (a alguien que recién la instala no le decimos "se actualizó").
+      if (vista && NOVEDADES) {
+        el.innerHTML = '✨ <b>Tildá se actualizó a la versión ' + esc(VERSION) + '</b><br>' + esc(NOVEDADES)
+          + '<div class="botones"><button type="button" data-act="cerrar-aviso">Entendido</button></div>';
+        el.hidden = false; return;
+      }
+    }
+    el.hidden = true;
+  }
+
+  async function actualizarAhora() {
+    const b = $('#avisoVersion [data-act=actualizar]');
+    if (b) { b.disabled = true; b.textContent = 'Actualizando…'; }
+    try {
+      // Dejamos la página nueva guardada en el celu, así al recargar abre la nueva (también sin internet).
+      for (const k of await caches.keys()) {
+        if (!k.startsWith('tilda-')) continue;
+        const c = await caches.open(k);
+        await c.put(new Request('./index.html'),
+          new Response(versionNueva.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      }
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+    } catch (e) {}
+    location.reload();
+  }
+
+  $('#avisoVersion').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'actualizar') actualizarAhora();
+    else $('#avisoVersion').hidden = true;
+  });
+  document.addEventListener('visibilitychange', () => buscarVersionNueva());
+  window.addEventListener('online', () => buscarVersionNueva());
+  setInterval(() => buscarVersionNueva(), 60000);
+  setTimeout(() => buscarVersionNueva(true), 3000);
+  pintarAvisoVersion();
 
   /* ---------- Arranque ---------- */
   $('#version').textContent = 'Tildá · versión ' + VERSION;
