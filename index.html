@@ -107,6 +107,7 @@
   .celu button { padding: 11px 4px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 600; }
   #ultima.alerta { color: var(--wait); font-weight: 600; }
   .version { margin: 10px 0 0; font-size: 11px; opacity: .6; }
+  .otroCodigo { margin-top: 10px; padding: 11px; font-size: 15px; }
   .aviso { max-width: 560px; margin: 12px auto 0; padding: 12px 14px; border-radius: var(--radius);
     background: var(--wait-bg); color: var(--wait); font-size: 14px; font-weight: 600; }
   @media (max-width: 592px) { .aviso { margin: 12px 16px 0; } }
@@ -235,7 +236,8 @@
     <p id="ultima"></p>
     <p id="infoLicencia" hidden></p>
     <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
-    <button class="link" id="btnCambiar">Cambiar de local</button>
+    <button class="link" id="btnCambiar">Cambiar de local</button> ·
+    <button class="link" id="btnSalir">Cerrar sesión</button>
     <p class="version" id="version"></p>
   </footer>
 
@@ -344,7 +346,7 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app.
-  const VERSION = '2026-11-28 · 4';
+  const VERSION = '4.1';
 
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -578,7 +580,11 @@
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
     $('#avisoLicencia').hidden = puede;
-    if (!puede) $('#avisoLicencia').textContent = msgLicencia();
+    if (!puede) {
+      // Siempre hay salida: poner un código nuevo (por ej., si la clienta vuelve después de dejar el servicio).
+      $('#avisoLicencia').innerHTML = esc(msgLicencia())
+        + '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>';
+    }
     const info = $('#infoLicencia');
     info.hidden = !(soloCelu() && S.licencia);
     if (soloCelu() && S.licencia) {
@@ -764,6 +770,32 @@
     if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
     LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
     mostrarConectar();
+  });
+
+  // Cerrar sesión: borra de ESTE aparato lo guardado de este local.
+  //  - Tildá Solo: datos, ajustes y licencia (no hay otra copia: por eso pide confirmar dos veces).
+  //  - Planes Equipo: PIN y copia local. La planilla no se toca.
+  function borrarDelAparato(local) {
+    const pref = 'g:' + local + ':';
+    try { Object.keys(localStorage).filter(k => k.startsWith(pref)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    if (local === 'demo') { LS.del('demo:planilla'); LS.del('demo:config'); }
+  }
+  $('#btnSalir').addEventListener('click', () => {
+    const n = S.regs.length, pend = S.outbox.length;
+    if (soloCelu()) {
+      if (!confirm(`Vas a BORRAR todo lo que hay en este aparato: ${n} registro${n === 1 ? '' : 's'}, los ajustes y la licencia.\n\nSi no guardaste una copia (💾 Guardar copia), se pierde para siempre.\n\n¿Seguir?`)) return;
+      if (n && !confirm('Última confirmación: ¿ya guardaste una copia de seguridad?\n\nSi tocás "Aceptar", se borra todo.')) return;
+    } else if (S.local === 'demo') {
+      if (!confirm('¿Salir del demo y borrar los datos de prueba?')) return;
+    } else {
+      if (!confirm('Vas a cerrar sesión en este aparato: se borran el PIN y la copia guardada acá.\nTus datos siguen seguros en la planilla.'
+        + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
+    }
+    borrarDelAparato(S.local);
+    LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
+    ponerLocalEnDireccion(null);
+    mostrarConectar();
+    toast('Sesión cerrada en este aparato');
   });
 
   $('#btnCompartir').addEventListener('click', async () => {
@@ -981,9 +1013,13 @@
   function pedirActivacion() {
     const d = $('#dlgActivar'); if (d.open) return;
     $('#formActivar').reset(); $('#activarError').hidden = true;
+    // Si ya tenía una licencia (trabada), puede cancelar y seguir viendo sus datos.
+    $('#btnActivarSalir').textContent = S.licencia ? 'Cancelar' : 'Volver';
     d.showModal();
   }
-  $('#dlgActivar').addEventListener('cancel', e => e.preventDefault()); // no se cierra con Esc
+  // Sin licencia no se puede cerrar con Esc; con una licencia trabada, sí (vuelve a ver sus datos).
+  $('#dlgActivar').addEventListener('cancel', e => { if (!S.licencia) e.preventDefault(); });
+  $('#avisoLicencia').addEventListener('click', e => { if (e.target.closest('[data-act=otro-codigo]')) pedirActivacion(); });
   $('#formActivar').addEventListener('submit', async e => {
     e.preventDefault();
     const codigo = fmtCodigo(e.target.codigo.value);
@@ -1005,7 +1041,9 @@
   });
   $('#btnActivarDemo').addEventListener('click', () => { $('#dlgActivar').close(); entrar('demo'); });
   $('#btnActivarSalir').addEventListener('click', () => {
-    $('#dlgActivar').close(); LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
+    $('#dlgActivar').close();
+    if (S.licencia) return; // tenía una licencia trabada: se queda viendo sus datos
+    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
   });
 
   // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
