@@ -194,7 +194,7 @@
 </section>
 
 <div id="app" hidden>
-  <div class="demo" id="demo" hidden>Modo demo: los datos quedan solo en este celu.</div>
+  <div class="demo" id="demo" hidden>Modo demo: datos de prueba. Se borran al cerrar, hasta 15 registros y sin descargas.</div>
   <header>
     <div class="wrap">
       <div class="top">
@@ -226,7 +226,7 @@
   <main class="wrap" id="lista"></main>
 
   <footer class="pie wrap">
-    <button class="sec excel" id="btnExcel">⬇ Descargar Excel</button>
+    <button class="sec excel" id="btnExcel">⬇ Descargar Excel o PDF</button>
     <div class="celu" id="accionesCelu" hidden>
       <button class="sec" id="btnCopia">💾 Guardar copia</button>
       <button class="sec" id="btnAbrirCopia">📂 Abrir copia</button>
@@ -321,8 +321,15 @@
 
 <dialog id="dlgExcel">
   <form novalidate>
-    <h2>Descargar Excel</h2>
-    <p class="ayuda">¿Qué registros querés bajar?</p>
+    <h2>Descargar</h2>
+    <fieldset>
+      <legend>Formato</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="formato" value="xlsx" checked><span>Excel (para la contadora)</span></label>
+        <label class="chip"><input type="radio" name="formato" value="pdf"><span>PDF (resumen para mandar o imprimir)</span></label>
+      </div>
+    </fieldset>
+    <p class="ayuda" style="margin-top:0">¿Qué registros querés bajar?</p>
     <div class="opciones">
       <button type="button" class="sec ancho" data-periodo="este">Este mes</button>
       <button type="button" class="sec ancho" data-periodo="pasado">Mes pasado</button>
@@ -346,7 +353,7 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app.
-  const VERSION = '4.1';
+  const VERSION = '4.3';
 
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -374,6 +381,12 @@
   const soloCelu = () => S.local === 'celu';
   const copiaVieja = () => S.regs.length > 0 && (!S.ultimaCopia || Date.now() - S.ultimaCopia > 7 * 864e5);
   function leerDelCelu() {
+    if (S.local === 'demo') { // el demo no guarda nada en el celu: siempre arranca de cero
+      Object.assign(S, { pin: '', config: CONFIG_DEF, base: [], outbox: [], ultimaSync: 0, necesitaPin: false, ultimaCopia: 0, licencia: null });
+      planillaDemo = null;
+      recalcular();
+      return;
+    }
     S.pin = LS.get(clave('pin'), '');
     S.config = LS.get(clave('config'), CONFIG_DEF);
     S.base = LS.get(clave('base'), []);
@@ -385,6 +398,7 @@
     recalcular();
   }
   function guardarEnCelu() {
+    if (S.local === 'demo') return; // el demo no guarda nada en el celu
     LS.set(clave('pin'), S.pin); LS.set(clave('config'), S.config); LS.set(clave('base'), S.base);
     LS.set(clave('outbox'), S.outbox); LS.set(clave('ultimaSync'), S.ultimaSync);
     LS.set(clave('necesitaPin'), S.necesitaPin); LS.set(clave('ultimaCopia'), S.ultimaCopia);
@@ -428,14 +442,27 @@
     return j.data;
   }
 
-  // Demo: simula la planilla dentro del mismo celu.
+  // Demo: una VIDRIERA para mostrar la app. Arranca con clientas de ejemplo, no guarda nada en el
+  // celu (se borra al cerrar), tiene tope de registros y no descarga archivos. Así no sirve como
+  // "Tildá gratis" para quien no paga.
+  const DEMO_MAX = 15;
+  let planillaDemo = null;
+  function datosDemo() {
+    const h = new Date();
+    const dia = n => isoDe(new Date(h.getFullYear(), h.getMonth(), h.getDate() - n));
+    return [
+      { id: 'demo4', nombre: 'Carla', apellido: 'Díaz', fecha: dia(2), monto: 11000, medio: 'Transferencia', comprobante: true },
+      { id: 'demo3', nombre: 'Sofía', apellido: 'Ruiz', fecha: dia(1), monto: 15000, medio: 'Mercado Pago', comprobante: true },
+      { id: 'demo2', nombre: 'Martina', apellido: 'Gómez', fecha: dia(0), monto: 9000, medio: 'Efectivo', comprobante: true },
+      { id: 'demo1', nombre: 'Lucía', apellido: 'Pérez', fecha: dia(0), monto: 12500, medio: 'Transferencia', comprobante: false },
+    ];
+  }
   function demo(accion, [ops]) {
     if (!navigator.onLine) return Promise.reject(Object.assign(new Error('Sin conexión'), { red: true }));
     return new Promise(ok => setTimeout(() => {
-      const planilla = LS.get('demo:planilla', []);
-      (ops || []).forEach(op => aplicar(planilla, op));
-      LS.set('demo:planilla', planilla);
-      ok({ config: Object.assign({}, CONFIG_DEF, { negocio: 'Mi Salón de Uñas' }, LS.get('demo:config', {})), registros: planilla, errores: [] });
+      if (!planillaDemo) planillaDemo = datosDemo();
+      (ops || []).forEach(op => aplicar(planillaDemo, op));
+      ok({ config: Object.assign({}, CONFIG_DEF, { negocio: 'Salón de prueba' }), registros: planillaDemo.map(r => Object.assign({}, r)), errores: [] });
     }, 400));
   }
 
@@ -475,9 +502,14 @@
   }
 
   // Todo cambio se guarda primero en el celu y después se intenta subir.
-  // Devuelve false si no se pudo (licencia vencida): así no se muestra "Guardado ✓" de mentira.
+  const MSG_TOPE_DEMO = `En la demo podés cargar hasta ${DEMO_MAX} registros. Para usarla de verdad, pedí tu Tildá.`;
+  const topeDemo = op => S.local === 'demo' && (!op || (op.t === 'guardar' && !S.regs.some(x => x.id === op.r.id)))
+    && S.regs.length >= DEMO_MAX;
+
+  // Devuelve false si no se pudo (licencia vencida, tope del demo): así no se muestra "Guardado ✓" de mentira.
   function cambio(op) {
     if (!puedeCargar()) { toast(msgLicencia(), true); return false; }
+    if (topeDemo(op)) { toast(MSG_TOPE_DEMO, true); return false; }
     if (soloCelu()) { // sin planilla: se guarda directo en el celu
       aplicar(S.base, op); recalcular(); guardarEnCelu(); render(); pintarEstado();
       return true;
@@ -658,6 +690,7 @@
 
   function abrirForm(r) {
     if (!puedeCargar()) { toast(msgLicencia(), true); return; }
+    if (!r && topeDemo()) { toast(MSG_TOPE_DEMO, true); return; }
     S.editId = r ? r.id : null;
     F.reset();
     $('#dlgTitulo').textContent = r ? 'Editar registro' : 'Agregar ' + palabras().sl;
@@ -734,7 +767,9 @@
   }
 
   function entrar(local) {
-    S.local = local; LS.set('ultimoLocal', local);
+    S.local = local;
+    if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
+    try { LS.del('demo:planilla'); LS.del('demo:config'); } catch (e) {} // restos de versiones viejas del demo
     ponerLocalEnDireccion(local);
     S.estado = ''; S.errorMsg = '';
     $('#conectar').hidden = true; $('#app').hidden = false;
@@ -745,6 +780,7 @@
       // Le pide al navegador que no borre estos datos para liberar espacio.
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
       if (LICENCIAS && !S.licencia) { pedirActivacion(); return; }
+      if ($('#dlgActivar').open) $('#dlgActivar').close();
       verificarLicencia();
       if (!S.config.negocio) abrirAjustes();
       else if (copiaVieja()) setTimeout(() => toast('Hace más de una semana que no guardás una copia. Tocá "💾 Guardar copia", abajo de todo.', true), 1200);
@@ -899,6 +935,143 @@
     return zipSinComprimir(Object.keys(archivos).map(n => ({ nombre: n, datos: enc.encode(archivos[n]) })));
   }
 
+  /* ---------- PDF: resumen para imprimir o mandar por WhatsApp (se arma en el celu, sin librerías) ---------- */
+  // Anchos de la letra Helvetica (en milésimas), para alinear montos y recortar nombres largos.
+  const ANCHOS = (() => {
+    const letras = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+    const v = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+      556, 556, 556, 556, 556, 556, 556, 556, 556, 556,
+      278, 278, 584, 584, 584, 556, 1015,
+      667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,
+      278, 278, 278, 469, 556, 333,
+      556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
+      334, 260, 334, 584];
+    const w = {};
+    for (let i = 0; i < letras.length; i++) w[letras[i]] = v[i];
+    return w;
+  })();
+  function ancho(s, tam, negrita) {
+    let t = 0;
+    for (const ch of String(s)) t += ANCHOS[ch.normalize('NFD')[0]] || 556;
+    return t * tam / 1000 * (negrita ? 1.06 : 1);
+  }
+  function recortar(s, max, tam, negrita) {
+    s = String(s);
+    if (ancho(s, tam, negrita) <= max) return s;
+    while (s && ancho(s + '...', tam, negrita) > max) s = s.slice(0, -1);
+    return s.trimEnd() + '...';
+  }
+  // Pasa el texto a la codificación de las letras del PDF (tildes y ñ incluidas) y escapa paréntesis.
+  function pdfTexto(s) {
+    const especiales = { '—': 0x97, '–': 0x96, '“': 0x93, '”': 0x94, '‘': 0x91, '’': 0x92, '•': 0x95, '€': 0x80, '…': 0x85 };
+    let out = '';
+    for (const ch of String(s).normalize('NFC')) {
+      let c = especiales[ch] || ch.codePointAt(0);
+      if (!especiales[ch] && (c > 255 || c < 32 || (c >= 0x7f && c < 0xa0))) continue; // lo que la letra del PDF no tiene (emojis, etc.) se omite
+      const b = String.fromCharCode(c);
+      out += (b === '(' || b === ')' || b === '\\') ? '\\' + b : b;
+    }
+    return out.replace(/ {2,}/g, ' '); // si se omitió un emoji, que no quede un espacio doble
+  }
+
+  function crearPdf(regs, periodoNombre) {
+    const W = 595, H = 842, M = 40; // hoja A4, en puntos
+    const col = { tinta: '0.17 0.13 0.15', gris: '0.45 0.40 0.42', rosa: '0.72 0.28 0.48', verde: '0.12 0.48 0.23',
+      naranja: '0.71 0.33 0.04', fondo: '0.965 0.89 0.925', suave: '0.98 0.965 0.957', linea: '0.90 0.87 0.86' };
+    const T = (x, y, s, tam = 10, negrita = false, c = col.tinta) =>
+      `BT /${negrita ? 'F2' : 'F1'} ${tam} Tf ${c} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfTexto(s)}) Tj ET\n`;
+    const TD = (xDer, y, s, tam = 10, negrita = false, c = col.tinta) => T(xDer - ancho(s, tam, negrita), y, s, tam, negrita, c);
+    const clave = r => r.fecha || '9999';
+    const orden = regs.slice().sort((a, b) => clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0);
+    const suma = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+    const ok = orden.filter(r => r.comprobante), espera = orden.filter(r => !r.comprobante);
+    const porMedio = {};
+    orden.forEach(r => { const m = r.medio || 'Sin medio'; porMedio[m] = porMedio[m] || []; porMedio[m].push(r); });
+    const negocio = S.config.negocio || 'Mi negocio';
+    const ahora = new Date();
+    const titulo = periodoNombre === 'completo' ? 'Resumen completo' : 'Resumen de ' + periodoNombre;
+
+    const paginas = [];
+    let c = '', y = H - M;
+
+    // Encabezado
+    c += T(M, y - 8, 'Tildá', 11, true, col.rosa); y -= 34;
+    c += T(M, y, recortar(negocio, W - 2 * M, 20, true), 20, true); y -= 18;
+    c += T(M, y, `${titulo} · generado el ${pad(ahora.getDate())}/${pad(ahora.getMonth() + 1)}/${ahora.getFullYear()} ${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`, 10, false, col.gris);
+    y -= 26;
+
+    // Resumen
+    const medios = Object.keys(porMedio);
+    const lineas = 5 + medios.length;
+    const alto = lineas * 16 + 14;
+    c += `${col.suave} rg ${M} ${(y - alto + 12).toFixed(1)} ${W - 2 * M} ${alto} re f\n`;
+    c += T(M + 12, y - 4, `Total cobrado: ${fmtMonto(suma(orden))}`, 13, true); y -= 20;
+    c += T(M + 12, y, `Registros: ${orden.length}`); y -= 16;
+    c += T(M + 12, y, `Con comprobante: ${ok.length} (${fmtMonto(suma(ok))})`, 10, false, col.verde); y -= 16;
+    c += T(M + 12, y, `En espera: ${espera.length} (${fmtMonto(suma(espera))})`, 10, false, col.naranja); y -= 16;
+    c += T(M + 12, y, 'Por medio de pago:', 10, true); y -= 16;
+    medios.forEach(m => {
+      c += T(M + 24, y, recortar(`· ${m}: ${fmtMonto(suma(porMedio[m]))} (${porMedio[m].length})`, W - 2 * M - 36, 10, false));
+      y -= 16;
+    });
+    y -= 18;
+
+    // Tabla
+    const X = { fecha: M + 6, nombre: M + 72, medio: M + 262, montoDer: M + 416, comp: M + 430 };
+    const encabezado = () => {
+      c += `${col.fondo} rg ${M} ${(y - 6).toFixed(1)} ${W - 2 * M} 20 re f\n`;
+      c += T(X.fecha, y, 'Fecha', 9, true) + T(X.nombre, y, 'Nombre', 9, true) + T(X.medio, y, 'Medio de pago', 9, true)
+        + TD(X.montoDer, y, 'Monto', 9, true) + T(X.comp, y, 'Comprobante', 9, true);
+      y -= 21;
+    };
+    encabezado();
+    orden.forEach(r => {
+      if (y < M + 40) { paginas.push(c); c = ''; y = H - M - 10; encabezado(); }
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(r.fecha || '') ? fmtDia(r.fecha) : 'Sin fecha';
+      const monto = fmtMonto(Number(r.monto) || 0);
+      const espacioMedio = X.montoDer - ancho(monto, 9, false) - 12 - X.medio; // que el medio nunca toque el monto
+      c += T(X.fecha, y, fecha, 9)
+        + T(X.nombre, y, recortar(`${r.nombre} ${r.apellido || ''}`.trim(), X.medio - X.nombre - 8, 9, false), 9)
+        + T(X.medio, y, recortar(r.medio || '', Math.min(96, espacioMedio), 9, false), 9)
+        + TD(X.montoDer, y, monto, 9)
+        + T(X.comp, y, r.comprobante ? 'Sí' : 'En espera', 9, true, r.comprobante ? col.verde : col.naranja);
+      c += `${col.linea} RG 0.5 w ${M} ${(y - 6).toFixed(1)} m ${W - M} ${(y - 6).toFixed(1)} l S\n`;
+      y -= 18;
+    });
+    if (y < M + 40) { paginas.push(c); c = ''; y = H - M - 10; }
+    y -= 4;
+    c += T(X.medio, y, 'Total', 10, true) + TD(X.montoDer, y, fmtMonto(suma(orden)), 10, true);
+    paginas.push(c);
+
+    // Pie de página: "Página X de N"
+    const N = paginas.length;
+    const conPie = paginas.map((p, i) => p + T(M, 24, recortar(`Tildá · ${negocio}`, 300, 8, false), 8, false, col.gris)
+      + TD(W - M, 24, `Página ${i + 1} de ${N}`, 8, false, col.gris));
+
+    // Armado del archivo PDF
+    const objs = [];
+    objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[2] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    const kids = [];
+    conPie.forEach((contenido, i) => {
+      const nPag = 5 + i * 2, nCont = nPag + 1;
+      kids.push(`${nPag} 0 R`);
+      objs[nPag - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${nCont} 0 R >>`;
+      objs[nCont - 1] = `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`;
+    });
+    objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+    let pdf = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+    const offs = [];
+    objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
   // Un .xlsx es un .zip con esos archivos adentro. Este arma el zip sin librerías.
   const TABLA_CRC = (() => {
     const t = new Uint32Array(256);
@@ -953,6 +1126,7 @@
   }
 
   $('#btnExcel').addEventListener('click', () => {
+    if (S.local === 'demo') { toast('En la demo no se descargan archivos (Excel ni PDF): es parte de la versión completa de Tildá.', true); return; }
     const h = new Date();
     $('#dlgExcel [data-periodo=este]').textContent = 'Este mes (' + MES.format(h) + ')';
     $('#dlgExcel [data-periodo=pasado]').textContent = 'Mes pasado (' + MES.format(new Date(h.getFullYear(), h.getMonth() - 1, 1)) + ')';
@@ -963,9 +1137,12 @@
     const p = periodo(b.dataset.periodo);
     const regs = S.regs.filter(p.filtro);
     if (!regs.length) { toast('No hay registros de ' + p.nombre + '.', true); return; }
-    const nombre = `Tildá - ${nombreArchivo()} - ${p.nombre}.xlsx`;
+    const esPdf = $('#dlgExcel input[name=formato]:checked').value === 'pdf';
+    const nombre = `Tildá - ${nombreArchivo()} - ${p.nombre}.${esPdf ? 'pdf' : 'xlsx'}`;
     $('#dlgExcel').close();
-    if (await bajarArchivo(crearXlsx(regs), nombre)) toast('Excel listo ✓');
+    // El PDF en el celu se ofrece para compartir (WhatsApp, mail…); el Excel se descarga.
+    const blob = esPdf ? crearPdf(regs, p.nombre) : crearXlsx(regs);
+    if (await bajarArchivo(blob, nombre, esPdf)) toast(esPdf ? 'PDF listo ✓' : 'Excel listo ✓');
   }));
 
   /* =========================================================
