@@ -106,6 +106,10 @@
   .celu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -6px 0 14px; }
   .celu button { padding: 11px 4px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 600; }
   #ultima.alerta { color: var(--wait); font-weight: 600; }
+  .aviso { max-width: 560px; margin: 12px auto 0; padding: 12px 14px; border-radius: var(--radius);
+    background: var(--wait-bg); color: var(--wait); font-size: 14px; font-weight: 600; }
+  @media (max-width: 592px) { .aviso { margin: 12px 16px 0; } }
+  input[readonly] { opacity: .7; }
   .separador { text-align: center; color: var(--muted); margin: 16px 0; }
   #btnSoloCelu small { font-weight: 400; color: var(--muted); }
   .marca { margin: 0 0 18px; font-size: 22px; font-weight: 800; color: var(--accent); }
@@ -215,6 +219,8 @@
     </div>
   </header>
 
+  <div class="aviso" id="avisoLicencia" hidden></div>
+
   <main class="wrap" id="lista"></main>
 
   <footer class="pie wrap">
@@ -226,6 +232,7 @@
       <input type="file" id="archivoCopia" hidden>
     </div>
     <p id="ultima"></p>
+    <p id="infoLicencia" hidden></p>
     <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
     <button class="link" id="btnCambiar">Cambiar de local</button>
   </footer>
@@ -274,11 +281,27 @@
   </form>
 </dialog>
 
+<dialog id="dlgActivar">
+  <form id="formActivar" novalidate>
+    <p class="marca">✓ Tildá</p>
+    <h2>Activá tu Tildá</h2>
+    <p class="ayuda">Escribí el código que te pasaron (por ejemplo TLD-K7M3-Q9PX). Necesitás internet solo esta vez.</p>
+    <label>Código de activación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <p class="error" id="activarError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnActivar">Activar</button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button type="button" class="link" id="btnActivarDemo">Probar la demo</button> ·
+      <button type="button" class="link" id="btnActivarSalir">Volver</button>
+    </p>
+  </form>
+</dialog>
+
 <dialog id="dlgAjustes">
   <form id="formAjustes" novalidate>
     <h2>Ajustes del negocio</h2>
     <p class="ayuda">Se guardan solo en este celu.</p>
     <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
+    <p class="ayuda" id="notaNegocio" hidden>El nombre viene con tu código de activación.</p>
     <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
     <div class="dos">
       <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
@@ -318,6 +341,9 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
+  // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
+  let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
+
   const MEDIOS_DEF = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Tarjeta'];
   const CONFIG_DEF = { negocio: '', medios: MEDIOS_DEF, moneda: '$', persona: 'Clienta' };
 
@@ -331,6 +357,7 @@
     ultimaSync: 0,
     necesitaPin: false, // la planilla pidió PIN y todavía no lo pusieron
     ultimaCopia: 0,     // modo "solo en este celu": cuándo se guardó la última copia de seguridad
+    licencia: null,     // modo "solo en este celu": { codigo, negocio, vence, estado, motivo, verificada }
     estado: '', errorMsg: '',
     filtro: 'hoy', q: '', editId: null,
   };
@@ -347,12 +374,14 @@
     S.ultimaSync = LS.get(clave('ultimaSync'), 0);
     S.necesitaPin = LS.get(clave('necesitaPin'), false);
     S.ultimaCopia = LS.get(clave('ultimaCopia'), 0);
+    S.licencia = LS.get(clave('licencia'), null);
     recalcular();
   }
   function guardarEnCelu() {
     LS.set(clave('pin'), S.pin); LS.set(clave('config'), S.config); LS.set(clave('base'), S.base);
     LS.set(clave('outbox'), S.outbox); LS.set(clave('ultimaSync'), S.ultimaSync);
     LS.set(clave('necesitaPin'), S.necesitaPin); LS.set(clave('ultimaCopia'), S.ultimaCopia);
+    LS.set(clave('licencia'), S.licencia);
   }
 
   // Aplica un cambio a una lista de registros (se usa en el celu y en el demo).
@@ -439,14 +468,17 @@
   }
 
   // Todo cambio se guarda primero en el celu y después se intenta subir.
+  // Devuelve false si no se pudo (licencia vencida): así no se muestra "Guardado ✓" de mentira.
   function cambio(op) {
+    if (!puedeCargar()) { toast(msgLicencia(), true); return false; }
     if (soloCelu()) { // sin planilla: se guarda directo en el celu
       aplicar(S.base, op); recalcular(); guardarEnCelu(); render(); pintarEstado();
-      return;
+      return true;
     }
     S.outbox.push(op);
     recalcular(); guardarEnCelu(); render(); pintarEstado();
     sincronizar();
+    return true;
   }
 
   /* =========================================================
@@ -537,6 +569,16 @@
     $('#lnkCompartir').hidden = soloCelu();
     $('#btnActualizar').hidden = soloCelu();
     $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
+    // Licencia (solo Tildá Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
+    const puede = puedeCargar();
+    $('#btnNueva').hidden = !puede;
+    $('#avisoLicencia').hidden = puede;
+    if (!puede) $('#avisoLicencia').textContent = msgLicencia();
+    const info = $('#infoLicencia');
+    info.hidden = !(soloCelu() && S.licencia);
+    if (soloCelu() && S.licencia) {
+      info.textContent = `Licencia ${S.licencia.codigo}` + (S.licencia.vence ? ` · vence el ${fmtDia(S.licencia.vence)}` : ' · sin vencimiento');
+    }
     document.title = S.config.negocio ? S.config.negocio + ' · Tildá' : 'Tildá';
     const w = palabras();
     $('#lblHoy').textContent = w.p + ' hoy';
@@ -581,10 +623,10 @@
 
   function alternarComprobante(id) {
     const r = S.regs.find(x => x.id === id); if (!r) return;
+    if (!puedeCargar()) { toast(msgLicencia(), true); return; }
     const si = !r.comprobante;
     if (!si && !confirm(`¿Volver a poner "En espera" a ${r.nombre}?`)) return;
-    cambio({ t: 'comprobante', id, si });
-    toast(si ? 'Comprobante OK ✓' : 'Quedó en espera');
+    if (cambio({ t: 'comprobante', id, si })) toast(si ? 'Comprobante OK ✓' : 'Quedó en espera');
   }
 
   /* =========================================================
@@ -604,6 +646,7 @@
   function mostrarError(t) { const p = $('#formError'); p.textContent = t; p.hidden = false; }
 
   function abrirForm(r) {
+    if (!puedeCargar()) { toast(msgLicencia(), true); return; }
     S.editId = r ? r.id : null;
     F.reset();
     $('#dlgTitulo').textContent = r ? 'Editar registro' : 'Agregar ' + palabras().sl;
@@ -642,16 +685,14 @@
     if (err) return mostrarError(err);
     const editando = !!S.editId;
     $('#dlg').close();
-    cambio({ t: 'guardar', r });
-    toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓') + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
+    if (cambio({ t: 'guardar', r })) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓') + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
   });
 
   $('#btnEliminar').addEventListener('click', () => {
     const r = S.regs.find(x => x.id === S.editId); if (!r) return;
     if (!confirm(`¿Eliminar el registro de ${r.nombre} ${r.apellido}? No se puede deshacer.`)) return;
     $('#dlg').close();
-    cambio({ t: 'eliminar', id: r.id });
-    toast('Registro eliminado');
+    if (cambio({ t: 'eliminar', id: r.id })) toast('Registro eliminado');
   });
 
   /* =========================================================
@@ -692,6 +733,8 @@
     if (local === 'celu') {
       // Le pide al navegador que no borre estos datos para liberar espacio.
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      if (LICENCIAS && !S.licencia) { pedirActivacion(); return; }
+      verificarLicencia();
       if (!S.config.negocio) abrirAjustes();
       else if (copiaVieja()) setTimeout(() => toast('Hace más de una semana que no guardás una copia. Tocá "💾 Guardar copia", abajo de todo.', true), 1200);
     }
@@ -889,11 +932,107 @@
   }));
 
   /* =========================================================
+     Licencia de "Tildá Solo" (código de activación)
+     Cada código sirve para UN aparato. El servidor de licencias solo recibe
+     el código y un número al azar del aparato: nunca datos de clientas.
+     ========================================================= */
+  const fmtDia = iso => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
+  const fmtCodigo = c => {
+    const n = String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return /^TLD[A-Z0-9]{8}$/.test(n) ? `TLD-${n.slice(3, 7)}-${n.slice(7)}` : n;
+  };
+  function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
+  function puedeCargar() {
+    if (!soloCelu() || !LICENCIAS) return true;
+    return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
+  }
+  function msgLicencia() {
+    if (!S.licencia) return 'Activá Tildá con tu código para empezar a cargar.';
+    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tildá.';
+    if (S.licencia.estado !== 'activo') return `Este aparato ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
+    return `Tu licencia venció el ${fmtDia(S.licencia.vence)}. ${resto}`;
+  }
+  // Número al azar que identifica a este aparato (no dice nada de la persona).
+  function aparatoId() {
+    let a = LS.get('aparato', '');
+    if (!/^[\w-]{8,64}$/.test(a)) { a = nuevoId(); LS.set('aparato', a); }
+    return a;
+  }
+
+  async function pedirLicencia(accion, codigo) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 25000);
+    let res;
+    try {
+      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparatoId() }), signal: ctrl.signal });
+    } catch (e) { throw Object.assign(new Error('Sin conexión'), { red: true }); }
+    finally { clearTimeout(t); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw Object.assign(new Error('El servidor de licencias no respondió bien.'), { red: true }); }
+    if (!j.ok) throw new Error(j.error);
+    return j.data;
+  }
+
+  function pedirActivacion() {
+    const d = $('#dlgActivar'); if (d.open) return;
+    $('#formActivar').reset(); $('#activarError').hidden = true;
+    d.showModal();
+  }
+  $('#dlgActivar').addEventListener('cancel', e => e.preventDefault()); // no se cierra con Esc
+  $('#formActivar').addEventListener('submit', async e => {
+    e.preventDefault();
+    const codigo = fmtCodigo(e.target.codigo.value);
+    const err = $('#activarError');
+    if (codigo.length < 8) { err.textContent = 'Revisá el código: tiene letras y números, como TLD-K7M3-Q9PX.'; err.hidden = false; return; }
+    const b = $('#btnActivar'); b.disabled = true; b.textContent = 'Activando…'; err.hidden = true;
+    try {
+      const d = await pedirLicencia('activar', codigo);
+      S.licencia = { codigo, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
+      S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      guardarEnCelu(); render(); pintarEstado();
+      $('#dlgActivar').close();
+      toast('¡Tildá activada! ✓');
+      abrirAjustes();
+    } catch (er) {
+      err.textContent = er.red ? 'No hay conexión. Para activar necesitás internet (solo esta vez).' : er.message;
+      err.hidden = false;
+    } finally { b.disabled = false; b.textContent = 'Activar'; }
+  });
+  $('#btnActivarDemo').addEventListener('click', () => { $('#dlgActivar').close(); entrar('demo'); });
+  $('#btnActivarSalir').addEventListener('click', () => {
+    $('#dlgActivar').close(); LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
+  });
+
+  // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
+  let verificando = false;
+  async function verificarLicencia() {
+    if (!LICENCIAS || !soloCelu() || !S.licencia || verificando) return;
+    const urgente = S.licencia.estado !== 'activo' || licenciaVencida(); // si está trabada, chequea siempre (por si ya renovó)
+    if (!urgente && Date.now() - (S.licencia.verificada || 0) < 12 * 3600e3) return;
+    verificando = true;
+    try {
+      const d = await pedirLicencia('verificar', S.licencia.codigo);
+      if (!soloCelu() || !S.licencia) return;
+      if (d.estado === 'activo') {
+        Object.assign(S.licencia, { negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '' });
+        S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      } else {
+        Object.assign(S.licencia, { estado: 'invalido', motivo: d.motivo || '' });
+      }
+      S.licencia.verificada = Date.now();
+      guardarEnCelu(); render(); pintarEstado();
+    } catch (e) { /* sin internet o error del servidor: se sigue con lo último que se sabía */ }
+    finally { verificando = false; }
+  }
+
+  /* =========================================================
      Modo "solo en este celu": ajustes y copia de seguridad
      ========================================================= */
   const FA = $('#formAjustes');
   function abrirAjustes() {
-    FA.negocio.value = S.config.negocio || '';
+    FA.negocio.value = (S.licencia && S.licencia.negocio) || S.config.negocio || '';
+    FA.negocio.readOnly = !!S.licencia; // con licencia, el nombre viene fijo en el código
+    $('#notaNegocio').hidden = !S.licencia;
     FA.medios.value = (S.config.medios && S.config.medios.length ? S.config.medios : MEDIOS_DEF).join(', ');
     FA.persona.value = S.config.persona || 'Clienta';
     FA.moneda.value = S.config.moneda || '$';
@@ -902,7 +1041,7 @@
   }
   FA.addEventListener('submit', e => {
     e.preventDefault();
-    const negocio = FA.negocio.value.trim().slice(0, 100);
+    const negocio = S.licencia ? S.licencia.negocio : FA.negocio.value.trim().slice(0, 100);
     if (!negocio) { const p = $('#ajustesError'); p.textContent = 'Poné el nombre del negocio.'; p.hidden = false; return; }
     const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
     S.config = {
@@ -1001,6 +1140,7 @@
       moneda: String(c.moneda || '$').slice(0, 5),
       persona: String(c.persona || 'Clienta').slice(0, 40),
     };
+    if (S.licencia) S.config.negocio = S.licencia.negocio; // el nombre de la licencia no se pisa con el de la copia
     S.base = regs; S.outbox = []; S.ultimaCopia = Date.now();
     recalcular(); guardarEnCelu(); render(); pintarEstado();
     toast('Copia recuperada ✓');
@@ -1050,7 +1190,7 @@
   window.addEventListener('offline', () => { if (S.local) { S.estado = 'offline'; S.errorMsg = 'Sin conexión'; pintarEstado(); } });
   // Al volver a la app: se repinta (si pasó la medianoche, "Hoy" pasa a ser el día nuevo aunque no haya internet) y se sincroniza.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); }
+    if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); verificarLicencia(); }
   });
   setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
 
