@@ -1,7 +1,7 @@
 // Guarda la app en el celu para que abra aunque no haya internet.
 // Muestra la copia guardada al instante y, si hay internet, la actualiza en segundo plano
 // (los cambios que publiques se ven la siguiente vez que se abra la app).
-const CACHE = 'cobros-v1';
+const CACHE = 'tilda-v2';
 const ARCHIVOS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
