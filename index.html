@@ -11,6 +11,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tildá">
+<script>
+  // Aplica el tema elegido antes de pintar, así no "parpadea" al abrir.
+  try { var t = localStorage.getItem('tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #faf6f4; --card: #ffffff; --ink: #2b2226; --muted: #7a6b70; --line: #eadfdb;
@@ -18,13 +22,23 @@
     --ok-bg: #e3f4e6; --ok: #1f7a3a; --wait-bg: #fff0de; --wait: #b45309;
     --danger: #b3261e; --radius: 14px;
   }
+  :root { color-scheme: light; }
+  /* Modo noche: automático (si el celu está en oscuro y no eligieron "claro") o elegido a mano */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-tema="claro"]) {
+      color-scheme: dark;
       --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
       --accent: #e07aa8; --accent-ink: #1b1719;
       --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
     }
   }
+  :root[data-tema="oscuro"] {
+    color-scheme: dark;
+    --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
+    --accent: #e07aa8; --accent-ink: #1b1719;
+    --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
+  }
+  .botones { display: flex; gap: 8px; flex: none; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -182,7 +196,10 @@
           <h1 id="negocio">Conectando…</h1>
           <p class="estado" id="estado"></p>
         </div>
-        <button class="icono" id="btnActualizar" aria-label="Actualizar" title="Actualizar">↻</button>
+        <div class="botones">
+          <button class="icono" id="btnTema" aria-label="Cambiar entre modo claro y noche" title="Modo claro / noche">🌓</button>
+          <button class="icono" id="btnActualizar" aria-label="Actualizar" title="Actualizar">↻</button>
+        </div>
       </div>
       <div class="resumen">
         <div class="stat"><span>Cobrado hoy</span><b id="totalHoy">—</b></div>
@@ -716,6 +733,7 @@
      Descargar Excel (se arma en el celu: funciona sin internet)
      ========================================================= */
   const MES = new Intl.DateTimeFormat('es-AR', { month: 'long' });
+  const ARCHIVO_COPIA = 'tilda/copia.json'; // dónde va la copia de seguridad adentro del Excel
 
   function periodo(p) {
     if (p === 'todo') return { filtro: () => true, nombre: 'completo' };
@@ -726,7 +744,8 @@
   }
 
   // Arma un .xlsx de verdad (fechas y montos como números, colores del comprobante y total).
-  function crearXlsx(regs) {
+  // Si viene "copia", se guarda adentro del archivo (invisible en Excel) para poder recuperarla en la app.
+  function crearXlsx(regs, copia) {
     const x = s => String(s == null ? '' : s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
       .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const txt = (ref, v, s) => `<c r="${ref}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
@@ -756,6 +775,7 @@
       '[Content_Types].xml': cab + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         + '<Default Extension="xml" ContentType="application/xml"/>'
+        + (copia ? '<Default Extension="json" ContentType="application/json"/>' : '')
         + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
         + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
@@ -794,6 +814,7 @@
         + '<col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/></cols>'
         + `<sheetData>${filas.join('')}</sheetData></worksheet>`,
     };
+    if (copia) archivos[ARCHIVO_COPIA] = copia;
     const enc = new TextEncoder();
     return zipSinComprimir(Object.keys(archivos).map(n => ({ nombre: n, datos: enc.encode(archivos[n]) })));
   }
@@ -897,11 +918,12 @@
   $('#btnAjustes').addEventListener('click', abrirAjustes);
   $('#btnAjustesCancelar').addEventListener('click', () => $('#dlgAjustes').close());
 
-  // La copia es un archivo con todo (ajustes + registros) que la dueña guarda fuera del celu.
+  // La copia es un Excel normal (se puede abrir y mirar) que además lleva adentro todo lo
+  // necesario para recuperar la app: ajustes + registros.
   $('#btnCopia').addEventListener('click', async () => {
     const datos = { app: 'Tildá', version: 1, creada: new Date().toISOString(), config: S.config, registros: S.regs };
-    const blob = new Blob([JSON.stringify(datos)], { type: 'application/json' });
-    const nombre = `Tildá - copia - ${nombreArchivo()} - ${isoDe(new Date())}.json`;
+    const blob = crearXlsx(S.regs, JSON.stringify(datos));
+    const nombre = `Tildá - copia de seguridad - ${nombreArchivo()} - ${isoDe(new Date())}.xlsx`;
     if (await bajarArchivo(blob, nombre, true)) {
       S.ultimaCopia = Date.now(); guardarEnCelu(); pintarEstado();
       toast('Copia lista ✓ Guardala fuera del celu: WhatsApp, mail o Drive');
@@ -918,14 +940,56 @@
     comprobante: !!(r && r.comprobante),
   });
 
+  // Lee la copia: el Excel de "Guardar copia" (o una copia vieja en .json).
+  async function leerCopia(archivo) {
+    const buf = new Uint8Array(await archivo.arrayBuffer());
+    if (buf[0] === 0x50 && buf[1] === 0x4B) { // empieza con "PK": es un .xlsx (un zip)
+      const txt = await sacarDelZip(buf, ARCHIVO_COPIA);
+      return txt ? JSON.parse(txt) : null;
+    }
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+
+  // Busca un archivo adentro de un zip y devuelve su texto (o null si no está).
+  async function sacarDelZip(buf, buscado) {
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let fin = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+    }
+    if (fin < 0) return null;
+    const dec = new TextDecoder();
+    let p = dv.getUint32(fin + 16, true);
+    for (let k = dv.getUint16(fin + 10, true); k > 0; k--) {
+      if (dv.getUint32(p, true) !== 0x02014b50) return null;
+      const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+      const ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true);
+      if (dec.decode(buf.subarray(p + 46, p + 46 + ln)) === buscado) {
+        const off = dv.getUint32(p + 42, true);
+        const ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        const datos = buf.subarray(ini, ini + tam);
+        if (metodo === 0) return dec.decode(datos);
+        if (metodo === 8 && window.DecompressionStream) { // por si algún programa lo recomprimió
+          return await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        }
+        return null;
+      }
+      p += 46 + ln + le + lc;
+    }
+    return null;
+  }
+
   $('#btnAbrirCopia').addEventListener('click', () => $('#archivoCopia').click());
   $('#archivoCopia').addEventListener('change', async e => {
     const archivo = e.target.files[0];
     e.target.value = '';
     if (!archivo) return;
     let datos = null;
-    try { datos = JSON.parse(await archivo.text()); } catch (er) {}
-    if (!datos || datos.app !== 'Tildá' || !Array.isArray(datos.registros)) { toast('Ese archivo no es una copia de Tildá.', true); return; }
+    try { datos = await leerCopia(archivo); } catch (er) {}
+    if (!datos || datos.app !== 'Tildá' || !Array.isArray(datos.registros)) {
+      toast('Ese archivo no es una copia de Tildá. Elegí el que bajaste con "💾 Guardar copia".', true);
+      return;
+    }
     const regs = datos.registros.map(limpiarReg).filter(r => r.nombre);
     const d = new Date(datos.creada);
     const cuando = isNaN(d) ? 'fecha desconocida' : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
@@ -941,6 +1005,30 @@
     recalcular(); guardarEnCelu(); render(); pintarEstado();
     toast('Copia recuperada ✓');
   });
+
+  /* =========================================================
+     Tema: automático (como el celu) → claro → noche
+     ========================================================= */
+  const TEMAS = ['auto', 'claro', 'oscuro'];
+  const ICONO_TEMA = { auto: '🌓', claro: '☀️', oscuro: '🌙' };
+  const NOMBRE_TEMA = { auto: 'Automático (como el celu)', claro: 'Modo claro', oscuro: 'Modo noche' };
+  function temaGuardado() { try { const t = localStorage.getItem('tema'); return TEMAS.includes(t) ? t : 'auto'; } catch (e) { return 'auto'; } }
+  function aplicarTema(t) {
+    if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
+    $('#btnTema').textContent = ICONO_TEMA[t];
+    $('#btnTema').title = NOMBRE_TEMA[t] + ' (tocá para cambiar)';
+    // La barra de arriba del celu toma el mismo color de fondo.
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  }
+  $('#btnTema').addEventListener('click', () => {
+    const t = TEMAS[(TEMAS.indexOf(temaGuardado()) + 1) % TEMAS.length];
+    try { localStorage.setItem('tema', t); } catch (e) {}
+    aplicarTema(t);
+    toast(NOMBRE_TEMA[t]);
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => aplicarTema(temaGuardado()));
+  aplicarTema(temaGuardado());
 
   /* =========================================================
      Eventos generales
