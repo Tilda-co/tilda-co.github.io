@@ -89,6 +89,11 @@
   .link { background: none; border: 0; padding: 6px; font: inherit; color: var(--accent); text-decoration: underline; }
   .excel { display: block; width: 100%; margin: 4px 0 14px; padding: 13px; border-radius: 12px; font: inherit; font-weight: 700; font-size: 15px; }
   .opciones { display: grid; gap: 10px; }
+  .celu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -6px 0 14px; }
+  .celu button { padding: 11px 4px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 600; }
+  #ultima.alerta { color: var(--wait); font-weight: 600; }
+  .separador { text-align: center; color: var(--muted); margin: 16px 0; }
+  #btnSoloCelu small { font-weight: 400; color: var(--muted); }
   .marca { margin: 0 0 18px; font-size: 22px; font-weight: 800; color: var(--accent); }
   .cancelar { display: block; margin: 14px auto 0; color: var(--muted); }
 
@@ -162,6 +167,8 @@
       <p class="error" id="conectarError" hidden>Ese link no parece correcto. Revisalo y probá de nuevo.</p>
       <button type="submit" class="pri ancho">Conectar</button>
     </form>
+    <p class="separador">o</p>
+    <button class="sec ancho" id="btnSoloCelu">Usar solo en este celu<br><small>Privado: sin planilla, los datos no salen del celu</small></button>
     <p style="text-align:center;margin:14px 0 0"><button class="link" id="btnDemo">Solo quiero probar (demo)</button></p>
   </div>
 </section>
@@ -195,8 +202,14 @@
 
   <footer class="pie wrap">
     <button class="sec excel" id="btnExcel">⬇ Descargar Excel</button>
+    <div class="celu" id="accionesCelu" hidden>
+      <button class="sec" id="btnCopia">💾 Guardar copia</button>
+      <button class="sec" id="btnAbrirCopia">📂 Abrir copia</button>
+      <button class="sec" id="btnAjustes">⚙ Ajustes</button>
+      <input type="file" id="archivoCopia" hidden>
+    </div>
     <p id="ultima"></p>
-    <button class="link" id="btnCompartir">Compartir link de este local</button> ·
+    <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
     <button class="link" id="btnCambiar">Cambiar de local</button>
   </footer>
 
@@ -244,6 +257,24 @@
   </form>
 </dialog>
 
+<dialog id="dlgAjustes">
+  <form id="formAjustes" novalidate>
+    <h2>Ajustes del negocio</h2>
+    <p class="ayuda">Se guardan solo en este celu.</p>
+    <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
+    <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
+    <div class="dos">
+      <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
+      <label>Moneda<input name="moneda" placeholder="$" autocomplete="off"></label>
+    </div>
+    <p class="error" id="ajustesError" hidden></p>
+    <div class="acciones">
+      <button type="button" class="sec" id="btnAjustesCancelar">Cancelar</button>
+      <button type="submit" class="pri">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgExcel">
   <form novalidate>
     <h2>Descargar Excel</h2>
@@ -281,22 +312,30 @@
     outbox: [],       // cambios hechos en el celu que todavía no subieron a la planilla
     regs: [],         // base + cambios pendientes = lo que se ve en pantalla
     ultimaSync: 0,
+    necesitaPin: false, // la planilla pidió PIN y todavía no lo pusieron
+    ultimaCopia: 0,     // modo "solo en este celu": cuándo se guardó la última copia de seguridad
     estado: '', errorMsg: '',
     filtro: 'hoy', q: '', editId: null,
   };
 
   const clave = n => 'g:' + S.local + ':' + n;
+  // Modo "solo en este celu": sin planilla, los datos no salen del teléfono.
+  const soloCelu = () => S.local === 'celu';
+  const copiaVieja = () => S.regs.length > 0 && (!S.ultimaCopia || Date.now() - S.ultimaCopia > 7 * 864e5);
   function leerDelCelu() {
     S.pin = LS.get(clave('pin'), '');
     S.config = LS.get(clave('config'), CONFIG_DEF);
     S.base = LS.get(clave('base'), []);
     S.outbox = LS.get(clave('outbox'), []);
     S.ultimaSync = LS.get(clave('ultimaSync'), 0);
+    S.necesitaPin = LS.get(clave('necesitaPin'), false);
+    S.ultimaCopia = LS.get(clave('ultimaCopia'), 0);
     recalcular();
   }
   function guardarEnCelu() {
     LS.set(clave('pin'), S.pin); LS.set(clave('config'), S.config); LS.set(clave('base'), S.base);
     LS.set(clave('outbox'), S.outbox); LS.set(clave('ultimaSync'), S.ultimaSync);
+    LS.set(clave('necesitaPin'), S.necesitaPin); LS.set(clave('ultimaCopia'), S.ultimaCopia);
   }
 
   // Aplica un cambio a una lista de registros (se usa en el celu y en el demo).
@@ -350,20 +389,28 @@
   // Sube los cambios pendientes y trae lo último de la planilla.
   let enCurso = null, repetir = false;
   async function sincronizar() {
-    if (!S.local) return;
+    if (!S.local || soloCelu()) return;
+    // Si la planilla pidió PIN y no lo pusieron, no insistir: cada intento fallido suma para el
+    // bloqueo de 15 minutos, y eso dejaría sin app a todos los celus del local.
+    if (S.necesitaPin && !S.pin) { S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pintarEstado(); pedirPin(); return; }
     if (enCurso) { repetir = true; return enCurso; }
     enCurso = (async () => {
+      const local = S.local;
       const ops = S.outbox.slice();
       S.estado = 'subiendo'; pintarEstado();
       try {
         const d = await pedirAPlanilla('sincronizar', [ops]);
+        // Si cambiaron de local mientras tanto, esta respuesta es del otro: se descarta
+        // (sus cambios quedaron guardados y se reenvían al volver, sin duplicarse).
+        if (S.local !== local) return;
         S.outbox = S.outbox.slice(ops.length); // los cambios hechos mientras tanto quedan para la próxima
         S.base = d.registros; S.config = d.config; S.ultimaSync = Date.now();
-        S.estado = 'ok'; S.errorMsg = '';
+        S.necesitaPin = false; S.estado = 'ok'; S.errorMsg = '';
         recalcular(); guardarEnCelu(); render();
         if (d.errores && d.errores.length) toast('Algunos cambios no se guardaron: ' + d.errores.join(' · '), true);
       } catch (e) {
-        if (e.pin) { S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
+        if (S.local !== local) return;
+        if (e.pin) { S.necesitaPin = true; S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
         else if (e.red) { S.estado = 'offline'; S.errorMsg = e.message; }
         else { S.estado = 'error'; S.errorMsg = e.message; }
       }
@@ -376,6 +423,10 @@
 
   // Todo cambio se guarda primero en el celu y después se intenta subir.
   function cambio(op) {
+    if (soloCelu()) { // sin planilla: se guarda directo en el celu
+      aplicar(S.base, op); recalcular(); guardarEnCelu(); render(); pintarEstado();
+      return;
+    }
     S.outbox.push(op);
     recalcular(); guardarEnCelu(); render(); pintarEstado();
     sincronizar();
@@ -419,6 +470,7 @@
   function extraerLocal(txt) {
     txt = String(txt || '').trim();
     if (txt === 'demo' || /[?&]l=demo\b/.test(txt)) return 'demo';
+    if (txt === 'celu' || /[?&]l=celu\b/.test(txt)) return 'celu';
     const m = txt.match(/[?&]l=([\w-]{20,})/) || txt.match(/\/s\/([\w-]{20,})\/exec/) || txt.match(/^([\w-]{20,})$/);
     return m ? m[1] : null;
   }
@@ -433,6 +485,17 @@
      Pantalla
      ========================================================= */
   function pintarEstado() {
+    if (soloCelu()) {
+      const el = $('#estado'); el.textContent = 'Guardado solo en este celu'; el.className = 'estado ok'; el.hidden = false;
+      const dias = S.ultimaCopia ? Math.floor((Date.now() - S.ultimaCopia) / 864e5) : null;
+      const u = $('#ultima');
+      u.textContent = dias === null
+        ? (S.regs.length ? '⚠ Todavía no guardaste ninguna copia de seguridad.' : 'Tus datos quedan solo en este celu.')
+        : 'Última copia de seguridad: ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`);
+      u.classList.toggle('alerta', copiaVieja());
+      return;
+    }
+    $('#ultima').classList.remove('alerta');
     const n = S.outbox.length;
     const sinSubir = n ? ` · ${n} sin subir` : '';
     let txt, cls;
@@ -451,8 +514,12 @@
   }
 
   function render() {
-    const negocio = S.config.negocio || 'Conectando…';
+    const negocio = S.config.negocio || (soloCelu() ? 'Mi negocio' : 'Conectando…');
     $('#negocio').textContent = negocio;
+    $('#accionesCelu').hidden = !soloCelu();
+    $('#lnkCompartir').hidden = soloCelu();
+    $('#btnActualizar').hidden = soloCelu();
+    $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
     document.title = S.config.negocio ? S.config.negocio + ' · Tildá' : 'Tildá';
     const w = palabras();
     $('#lblHoy').textContent = w.p + ' hoy';
@@ -476,7 +543,7 @@
 
     if (!l.length) {
       const vacio = S.q ? 'No hay resultados.' : {
-        hoy: `Todavía no cargaste ${w.pl} hoy.`,
+        hoy: `Todavía no cargaste ${esc(w.pl)} hoy.`,
         espera: 'No hay nada en espera. ¡Todo al día!',
         todos: 'Todavía no hay registros.',
       }[S.filtro];
@@ -559,7 +626,7 @@
     const editando = !!S.editId;
     $('#dlg').close();
     cambio({ t: 'guardar', r });
-    toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓') + (navigator.onLine ? '' : ' (se sube cuando vuelva internet)'));
+    toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓') + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
   });
 
   $('#btnEliminar').addEventListener('click', () => {
@@ -605,6 +672,12 @@
     $('#demo').hidden = local !== 'demo';
     leerDelCelu(); render(); pintarEstado();
     sincronizar();
+    if (local === 'celu') {
+      // Le pide al navegador que no borre estos datos para liberar espacio.
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      if (!S.config.negocio) abrirAjustes();
+      else if (copiaVieja()) setTimeout(() => toast('Hace más de una semana que no guardás una copia. Tocá "💾 Guardar copia", abajo de todo.', true), 1200);
+    }
   }
 
   function mostrarConectar() {
@@ -619,6 +692,7 @@
     entrar(local);
   });
   $('#btnDemo').addEventListener('click', () => entrar('demo'));
+  $('#btnSoloCelu').addEventListener('click', () => entrar('celu'));
 
   $('#btnCambiar').addEventListener('click', () => {
     const n = S.outbox.length;
@@ -756,10 +830,14 @@
       { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  async function bajarArchivo(blob, nombre) {
-    // En iPhone se usa "Compartir" (Guardar en Archivos, WhatsApp, mail…); en el resto, descarga directa.
+  const nombreArchivo = () => (S.config.negocio || 'Registros').replace(/[\\/:*?"<>|]/g, '').trim() || 'Registros';
+
+  async function bajarArchivo(blob, nombre, preferirCompartir) {
+    // En iPhone (y en celus si se pide) se usa "Compartir": Guardar en Archivos, WhatsApp, mail…
+    // Si no se puede, descarga directa.
     const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (esIOS && window.File && navigator.canShare) {
+    const esCelu = matchMedia('(pointer: coarse)').matches;
+    if ((esIOS || (preferirCompartir && esCelu)) && window.File && navigator.canShare) {
       const archivo = new File([blob], nombre, { type: blob.type });
       if (navigator.canShare({ files: [archivo] })) {
         try { await navigator.share({ files: [archivo], title: nombre }); return true; }
@@ -784,11 +862,85 @@
     const p = periodo(b.dataset.periodo);
     const regs = S.regs.filter(p.filtro);
     if (!regs.length) { toast('No hay registros de ' + p.nombre + '.', true); return; }
-    const negocio = (S.config.negocio || 'Registros').replace(/[\\/:*?"<>|]/g, '').trim();
-    const nombre = `Tildá - ${negocio} - ${p.nombre}.xlsx`;
+    const nombre = `Tildá - ${nombreArchivo()} - ${p.nombre}.xlsx`;
     $('#dlgExcel').close();
     if (await bajarArchivo(crearXlsx(regs), nombre)) toast('Excel listo ✓');
   }));
+
+  /* =========================================================
+     Modo "solo en este celu": ajustes y copia de seguridad
+     ========================================================= */
+  const FA = $('#formAjustes');
+  function abrirAjustes() {
+    FA.negocio.value = S.config.negocio || '';
+    FA.medios.value = (S.config.medios && S.config.medios.length ? S.config.medios : MEDIOS_DEF).join(', ');
+    FA.persona.value = S.config.persona || 'Clienta';
+    FA.moneda.value = S.config.moneda || '$';
+    $('#ajustesError').hidden = true;
+    $('#dlgAjustes').showModal();
+  }
+  FA.addEventListener('submit', e => {
+    e.preventDefault();
+    const negocio = FA.negocio.value.trim().slice(0, 100);
+    if (!negocio) { const p = $('#ajustesError'); p.textContent = 'Poné el nombre del negocio.'; p.hidden = false; return; }
+    const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
+    S.config = {
+      negocio,
+      medios: medios.length ? medios : MEDIOS_DEF,
+      moneda: FA.moneda.value.trim().slice(0, 5) || '$',
+      persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
+    };
+    guardarEnCelu(); render(); pintarEstado();
+    $('#dlgAjustes').close();
+    toast('Ajustes guardados ✓');
+  });
+  $('#btnAjustes').addEventListener('click', abrirAjustes);
+  $('#btnAjustesCancelar').addEventListener('click', () => $('#dlgAjustes').close());
+
+  // La copia es un archivo con todo (ajustes + registros) que la dueña guarda fuera del celu.
+  $('#btnCopia').addEventListener('click', async () => {
+    const datos = { app: 'Tildá', version: 1, creada: new Date().toISOString(), config: S.config, registros: S.regs };
+    const blob = new Blob([JSON.stringify(datos)], { type: 'application/json' });
+    const nombre = `Tildá - copia - ${nombreArchivo()} - ${isoDe(new Date())}.json`;
+    if (await bajarArchivo(blob, nombre, true)) {
+      S.ultimaCopia = Date.now(); guardarEnCelu(); pintarEstado();
+      toast('Copia lista ✓ Guardala fuera del celu: WhatsApp, mail o Drive');
+    }
+  });
+
+  const limpiarReg = r => ({
+    id: /^[\w-]{1,64}$/.test(String((r && r.id) || '')) ? String(r.id) : nuevoId(),
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test((r && r.fecha) || '') ? r.fecha : '',
+    nombre: String((r && r.nombre) || '').trim().slice(0, 100),
+    apellido: String((r && r.apellido) || '').trim().slice(0, 100),
+    monto: Number(r && r.monto) || 0,
+    medio: String((r && r.medio) || '').trim().slice(0, 100),
+    comprobante: !!(r && r.comprobante),
+  });
+
+  $('#btnAbrirCopia').addEventListener('click', () => $('#archivoCopia').click());
+  $('#archivoCopia').addEventListener('change', async e => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    let datos = null;
+    try { datos = JSON.parse(await archivo.text()); } catch (er) {}
+    if (!datos || datos.app !== 'Tildá' || !Array.isArray(datos.registros)) { toast('Ese archivo no es una copia de Tildá.', true); return; }
+    const regs = datos.registros.map(limpiarReg).filter(r => r.nombre);
+    const d = new Date(datos.creada);
+    const cuando = isNaN(d) ? 'fecha desconocida' : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    if (!confirm(`Vas a reemplazar lo que hay en este celu (${S.regs.length} registros) por la copia del ${cuando} (${regs.length} registros). ¿Seguir?`)) return;
+    const c = datos.config || {};
+    S.config = {
+      negocio: String(c.negocio || '').slice(0, 100),
+      medios: Array.isArray(c.medios) && c.medios.length ? c.medios.map(m => String(m).slice(0, 100)) : MEDIOS_DEF,
+      moneda: String(c.moneda || '$').slice(0, 5),
+      persona: String(c.persona || 'Clienta').slice(0, 40),
+    };
+    S.base = regs; S.outbox = []; S.ultimaCopia = Date.now();
+    recalcular(); guardarEnCelu(); render(); pintarEstado();
+    toast('Copia recuperada ✓');
+  });
 
   /* =========================================================
      Eventos generales
@@ -808,7 +960,10 @@
   // Reintentos: cuando vuelve internet, cuando se vuelve a abrir la app y cada 30 s si hay pendientes.
   window.addEventListener('online', sincronizar);
   window.addEventListener('offline', () => { if (S.local) { S.estado = 'offline'; S.errorMsg = 'Sin conexión'; pintarEstado(); } });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+  // Al volver a la app: se repinta (si pasó la medianoche, "Hoy" pasa a ser el día nuevo aunque no haya internet) y se sincroniza.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); }
+  });
   setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
 
   // Guarda la app en el celu para que abra sin internet.
