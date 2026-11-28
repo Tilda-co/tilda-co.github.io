@@ -1008,7 +1008,9 @@
   async function verificarLicencia() {
     if (!LICENCIAS || !soloCelu() || !S.licencia || verificando) return;
     const urgente = S.licencia.estado !== 'activo' || licenciaVencida(); // si está trabada, chequea siempre (por si ya renovó)
-    if (!urgente && Date.now() - (S.licencia.verificada || 0) < 12 * 3600e3) return;
+    // Se chequea cada vez que se abre o se vuelve a la app (como mucho cada 5 minutos):
+    // así, si la bloqueás o vence, se traba enseguida (cuando haya internet).
+    if (!urgente && Date.now() - (S.licencia.verificada || 0) < 5 * 60e3) return;
     verificando = true;
     try {
       const d = await pedirLicencia('verificar', S.licencia.codigo);
