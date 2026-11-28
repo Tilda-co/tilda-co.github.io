@@ -106,6 +106,7 @@
   .celu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -6px 0 14px; }
   .celu button { padding: 11px 4px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 600; }
   #ultima.alerta { color: var(--wait); font-weight: 600; }
+  .version { margin: 10px 0 0; font-size: 11px; opacity: .6; }
   .aviso { max-width: 560px; margin: 12px auto 0; padding: 12px 14px; border-radius: var(--radius);
     background: var(--wait-bg); color: var(--wait); font-size: 14px; font-weight: 600; }
   @media (max-width: 592px) { .aviso { margin: 12px 16px 0; } }
@@ -235,6 +236,7 @@
     <p id="infoLicencia" hidden></p>
     <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
     <button class="link" id="btnCambiar">Cambiar de local</button>
+    <p class="version" id="version"></p>
   </footer>
 
   <button class="fab" id="btnNueva">+ Agregar clienta</button>
@@ -341,6 +343,9 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
+  // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app.
+  const VERSION = '2026-11-28 · 4';
+
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
 
@@ -1195,6 +1200,9 @@
     if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); verificarLicencia(); }
   });
   setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
+  // Tildá Solo: aunque la dejen abierta todo el día en el mostrador, la licencia se vuelve a
+  // chequear sola (verificarLicencia ya se frena a sí misma para no consultar más de cada 5 minutos).
+  setInterval(() => { if (document.visibilityState === 'visible') verificarLicencia(); }, 60000);
 
   // Guarda la app en el celu para que abra sin internet.
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -1202,6 +1210,7 @@
   }
 
   /* ---------- Arranque ---------- */
+  $('#version').textContent = 'Tildá · versión ' + VERSION;
   const desdeLink = extraerLocal(location.search);
   const local = desdeLink || LS.get('ultimoLocal', null);
   if (local) entrar(local); else mostrarConectar();
