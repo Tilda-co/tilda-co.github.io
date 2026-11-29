@@ -85,6 +85,12 @@
   .totales .queda { font-size: 17px; font-weight: 800; color: var(--ok); }
   .totales .queda.negativa { color: var(--danger); }
   #equipoPeriodo { margin-bottom: 12px; }
+  .bloque-pin { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+  .bloque-pin .ayuda { margin: 0 0 10px; font-size: 13px; }
+  .tilde-check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 15px; }
+  .tilde-check input[type="checkbox"] { display: inline-block; width: 20px; height: 20px; margin: 0; padding: 0; }
+  #dlgBloqueo { margin: auto; border-radius: 20px; max-width: min(400px, calc(100% - 32px)); }
+  #dlgBloqueo::backdrop, #dlgBloqueo[open]::backdrop { background: var(--bg); animation: none; } /* tapa todo: no se ve nada detrás */
   .titulo-viejos { margin: 22px 0 2px; font-size: 15px; color: var(--wait); }
   .sub-viejos { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
   .monto.pendiente small { display: block; font-size: 11px; font-weight: 600; text-align: right; }
@@ -441,10 +447,32 @@
       <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
       <label>Moneda<input name="moneda" placeholder="$" autocomplete="off"></label>
     </div>
+    <fieldset class="bloque-pin">
+      <legend>🔒 PIN para abrir la app (opcional)</legend>
+      <p class="ayuda" id="estadoPinApp"></p>
+      <label><span id="lblPinApp">PIN (de 4 a 8 números)</span><input name="pinApp" type="password" inputmode="numeric" autocomplete="new-password"></label>
+      <label class="tilde-check" id="filaSacarPin" hidden><input type="checkbox" name="sacarPin"> Sacar el PIN</label>
+    </fieldset>
     <p class="error" id="ajustesError" hidden></p>
     <div class="acciones">
       <button type="button" class="sec" id="btnAjustesCancelar">Cancelar</button>
       <button type="submit" class="pri">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgBloqueo">
+  <form id="formBloqueo" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2>Ingresá tu PIN</h2>
+    <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <p class="error" id="bloqueoError" hidden></p>
+    <button type="submit" class="pri ancho">Entrar</button>
+    <p style="text-align:center;margin:14px 0 0"><button type="button" class="link" id="btnOlvidePin">Me olvidé el PIN</button></p>
+    <div id="olvidePin" hidden>
+      <p class="ayuda" style="margin:10px 0 12px">Escribí tu código de activación (el que te pasaron cuando te instalaron Tiky). Se saca el PIN y entrás con todos tus datos.</p>
+      <label>Código de activación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <button type="button" class="sec ancho" id="btnSacarConCodigo">Sacar el PIN</button>
     </div>
   </form>
 </dialog>
@@ -523,9 +551,9 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.8';
+  const VERSION = '4.9';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = 'Tildá ahora se llama Tiky. Es la misma app, con todos tus datos y tu código: solo cambió el nombre.';
+  const NOVEDADES = 'Tildá ahora se llama Tiky: es la misma app, con todos tus datos. Y si la usás solo en este celu, ahora podés ponerle un PIN para abrirla, desde ⚙ Ajustes.';
 
   // Link /exec de tu planilla "Licencias Tiky". Vacío = "Tiky Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -1087,6 +1115,8 @@
       verificarLicencia();
       if (!S.config.negocio) abrirAjustes();
       else if (copiaVieja()) setTimeout(() => toast('Hace más de una semana que no guardás una copia. Tocá "💾 Guardar copia", abajo de todo.', true), 1200);
+      // Si puso PIN para abrir, se pide justo antes de que se vaya el logo (así no se ve nada).
+      setTimeout(bloquear, $('#intro') && !sinMovimiento() ? 850 : 0);
     }
   }
 
@@ -1723,13 +1753,24 @@
     FA.medios.value = (S.config.medios && S.config.medios.length ? S.config.medios : MEDIOS_DEF).join(', ');
     FA.persona.value = S.config.persona || 'Clienta';
     FA.moneda.value = S.config.moneda || '$';
+    // PIN para abrir: nunca se muestra (solo se guarda su "huella"); se puede poner, cambiar o sacar.
+    const conPin = !!pinApp();
+    FA.pinApp.value = ''; FA.sacarPin.checked = false;
+    $('#estadoPinApp').textContent = conPin
+      ? 'Activado: la app lo pide cada vez que se abre. Para cambiarlo, escribí uno nuevo.'
+      : 'Si lo ponés, la app lo pide cada vez que se abre, así nadie más ve tus cobranzas. Si te lo olvidás, lo sacás con tu código de activación.';
+    $('#lblPinApp').textContent = conPin ? 'PIN nuevo (dejalo vacío para no cambiarlo)' : 'PIN (de 4 a 8 números)';
+    $('#filaSacarPin').hidden = !conPin;
     $('#ajustesError').hidden = true;
     $('#dlgAjustes').showModal();
   }
-  FA.addEventListener('submit', e => {
+  FA.addEventListener('submit', async e => {
     e.preventDefault();
+    const error = t => { const p = $('#ajustesError'); p.textContent = t; p.hidden = false; };
     const negocio = S.licencia ? S.licencia.negocio : FA.negocio.value.trim().slice(0, 100);
-    if (!negocio) { const p = $('#ajustesError'); p.textContent = 'Poné el nombre del negocio.'; p.hidden = false; return; }
+    if (!negocio) return error('Poné el nombre del negocio.');
+    const nuevoPin = FA.pinApp.value.trim();
+    if (nuevoPin && !FA.sacarPin.checked && !/^\d{4,8}$/.test(nuevoPin)) return error('El PIN tiene que tener entre 4 y 8 números.');
     const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
     S.config = {
       negocio,
@@ -1737,9 +1778,68 @@
       moneda: FA.moneda.value.trim().slice(0, 5) || '$',
       persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
     };
+    let msg = 'Ajustes guardados ✓';
+    if (FA.sacarPin.checked) { LS.del(clave('pinApp')); msg = 'Listo: la app ya no pide PIN'; }
+    else if (nuevoPin) {
+      const sal = nuevoId();
+      LS.set(clave('pinApp'), { sal, huella: await huellaPin(nuevoPin, sal) });
+      msg = '🔒 PIN guardado: desde ahora la app lo pide al abrirse';
+    }
     guardarEnCelu(); render(); pintarEstado();
     $('#dlgAjustes').close();
-    toast('Ajustes guardados ✓');
+    toast(msg);
+  });
+
+  /* ---------- PIN para abrir (solo Tiky Solo) ----------
+     No cifra los datos: es una traba para que otro que agarra el celu no vea las cobranzas.
+     Se guarda solo una "huella" del PIN (SHA-256 con sal), nunca el PIN en sí.
+     Se pide al abrir la app y al volver después de más de 2 minutos afuera. */
+  const BLOQUEO_TRAS = 2 * 60000;
+  const pinApp = () => soloCelu() ? LS.get(clave('pinApp'), null) : null;
+  const soloLetras = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  async function huellaPin(pin, sal) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sal + ':' + pin));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  let ocultaDesde = 0, fallosPinApp = 0, esperaPinApp = 0;
+  function bloquear() {
+    const d = $('#dlgBloqueo');
+    if (!pinApp() || (d.open && !d._cerrando)) return;
+    // Cierra lo que haya abierto (un formulario a medias, etc.) para que no quede nada a la vista.
+    document.querySelectorAll('dialog[open]').forEach(x => { if (x !== d && x.id !== 'dlgActivar') x.close(); });
+    $('#formBloqueo').reset(); $('#bloqueoError').hidden = true; $('#olvidePin').hidden = true;
+    d.showModal();
+    setTimeout(() => $('#formBloqueo').pin.focus(), 60);
+  }
+  $('#dlgBloqueo').addEventListener('cancel', e => e.preventDefault()); // no se cierra con "atrás"
+  $('#formBloqueo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#bloqueoError'), p = pinApp();
+    if (Date.now() < esperaPinApp) {
+      err.textContent = `Esperá ${Math.ceil((esperaPinApp - Date.now()) / 1000)} segundos y probá de nuevo.`; err.hidden = false; return;
+    }
+    if (!p || await huellaPin(e.target.pin.value.trim(), p.sal) === p.huella) {
+      fallosPinApp = 0; $('#dlgBloqueo').close(); return;
+    }
+    e.target.pin.value = '';
+    if (++fallosPinApp >= 5) { fallosPinApp = 0; esperaPinApp = Date.now() + 30000; err.textContent = 'Demasiados intentos. Esperá 30 segundos.'; }
+    else err.textContent = 'PIN incorrecto.';
+    err.hidden = false;
+  });
+  $('#btnOlvidePin').addEventListener('click', () => { $('#olvidePin').hidden = false; $('#formBloqueo').codigo.focus(); });
+  $('#btnSacarConCodigo').addEventListener('click', () => {
+    const err = $('#bloqueoError');
+    if (!S.licencia) { err.textContent = 'Sin código de activación no se puede sacar. Hablá con quien te instaló Tiky.'; err.hidden = false; return; }
+    if (soloLetras($('#formBloqueo').codigo.value) !== soloLetras(S.licencia.codigo)) {
+      err.textContent = 'Ese no es el código de esta app. Revisalo (está en el mensaje que te mandaron).'; err.hidden = false; return;
+    }
+    LS.del(clave('pinApp')); fallosPinApp = 0;
+    $('#dlgBloqueo').close();
+    toast('Listo: sacamos el PIN. Si querés, poné uno nuevo en ⚙ Ajustes.');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') ocultaDesde = Date.now();
+    else if (ocultaDesde && Date.now() - ocultaDesde > BLOQUEO_TRAS) bloquear();
   });
   $('#btnAjustes').addEventListener('click', abrirAjustes);
   $('#btnAjustesCancelar').addEventListener('click', () => $('#dlgAjustes').close());
