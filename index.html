@@ -74,6 +74,17 @@
     background: var(--wait-bg); color: var(--wait); font-size: 14px; line-height: 1.4; }
   .nota-espera b { display: block; font-size: 16px; margin-bottom: 2px; }
   .monto.pendiente { color: var(--wait); }
+  .quien { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .persona { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: var(--card); }
+  .persona .fila b { font-size: 16px; }
+  .persona .paga { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .persona .le { color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .persona .esp { display: block; font-size: 12px; color: var(--wait); margin-top: 2px; }
+  .totales { border-top: 2px solid var(--line); margin-top: 6px; padding-top: 8px; font-size: 15px; }
+  .totales .fila { margin: 4px 0; }
+  .totales .queda { font-size: 17px; font-weight: 800; color: var(--ok); }
+  .totales .queda.negativa { color: var(--danger); }
+  #equipoPeriodo { margin-bottom: 12px; }
   .titulo-viejos { margin: 22px 0 2px; font-size: 15px; color: var(--wait); }
   .sub-viejos { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
   .monto.pendiente small { display: block; font-size: 11px; font-weight: 600; text-align: right; }
@@ -215,6 +226,7 @@
         <div>
           <h1 id="negocio">Conectando…</h1>
           <p class="estado" id="estado"></p>
+          <p class="quien" id="quien" hidden></p>
         </div>
         <div class="botones">
           <button class="icono" id="btnTema" aria-label="Cambiar entre modo claro y noche" title="Modo claro / noche">🌓</button>
@@ -241,6 +253,7 @@
   <main class="wrap" id="lista"></main>
 
   <footer class="pie wrap">
+    <button class="sec excel" id="btnEquipo" hidden>👥 Equipo y sueldos</button>
     <button class="sec excel" id="btnExcel">⬇ Descargar Excel o PDF</button>
     <div class="celu" id="accionesCelu" hidden>
       <button class="sec" id="btnCopia">💾 Guardar copia</button>
@@ -274,6 +287,10 @@
       <legend>¿Con qué abonó?</legend>
       <div class="chips" id="medios"></div>
     </fieldset>
+    <fieldset id="campoAtendio" hidden>
+      <legend>¿Quién atendió?</legend>
+      <div class="chips" id="atendio"></div>
+    </fieldset>
     <fieldset>
       <legend>¿Mostró comprobante?</legend>
       <div class="sino">
@@ -293,7 +310,7 @@
 <dialog id="dlgPin">
   <form id="formPin" novalidate>
     <h2>Ingresá el PIN</h2>
-    <p class="ayuda">Se pide una sola vez en este celular.</p>
+    <p class="ayuda">Se pide una sola vez en este celular. Si trabajás en un local con equipo, poné <b>tu</b> PIN.</p>
     <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off"></label>
     <p class="error" id="pinError" hidden>PIN incorrecto.</p>
     <button type="submit" class="pri ancho">Entrar</button>
@@ -334,6 +351,19 @@
   </form>
 </dialog>
 
+<dialog id="dlgEquipo">
+  <form novalidate>
+    <h2>👥 Equipo y sueldos</h2>
+    <div class="chips" id="equipoPeriodo">
+      <label class="chip"><input type="radio" name="periodoEquipo" value="este" checked><span id="lblEquipoEste">Este mes</span></label>
+      <label class="chip"><input type="radio" name="periodoEquipo" value="pasado"><span id="lblEquipoPasado">Mes pasado</span></label>
+    </div>
+    <div id="equipoTabla"></div>
+    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian en la hoja <b>Equipo</b> de la planilla. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
+    <button type="button" class="sec ancho" id="btnEquipoCerrar">Cerrar</button>
+  </form>
+</dialog>
+
 <dialog id="dlgExcel">
   <form novalidate>
     <h2>Descargar</h2>
@@ -369,9 +399,9 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.5';
+  const VERSION = '4.6';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = '"Cobrado" ahora suma solo lo que ya te pagaron. Lo que está en espera se muestra aparte, en naranja, y se suma solo cuando tocás "mostró comprobante". Además "Hoy" arranca limpio cada día a las 00: los que siguen en espera quedan abajo hasta que paguen (nada se borra, todo está en "Todos").';
+  const NOVEDADES = 'Ahora cada venta muestra la hora en que se cargó. Y en los locales con equipo, queda anotado quién atendió.';
 
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -398,6 +428,18 @@
   // Modo "solo en este celu": sin planilla, los datos no salen del teléfono.
   const soloCelu = () => S.local === 'celu';
   const copiaVieja = () => S.regs.length > 0 && (!S.ultimaCopia || Date.now() - S.ultimaCopia > 7 * 864e5);
+  // Locales con equipo: cada uno entra con su PIN. El empleado/a ve solo lo suyo; el dueño/a, todo.
+  // (Con una planilla vieja, sin hoja Equipo, no llega "rol" y todo funciona como antes.)
+  const esEmpleado = () => S.config.rol === 'empleado';
+  const hayEquipo = () => !esEmpleado() && Array.isArray(S.config.equipo) && S.config.equipo.length > 0;
+  const duenoNombre = () => String(S.config.yo || '').trim() || 'Dueño/a';
+  const claveNombre = s => norm(String(s || '').trim()).replace(/\s+/g, ' ');
+  // Hora de la venta: la que guarda la planilla, o la del celu si todavía no subió.
+  function horaDe(r) {
+    if (r.hora) return r.hora;
+    const d = r.creado ? new Date(r.creado) : null;
+    return d && !isNaN(d) ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
+  }
   function leerDelCelu() {
     if (S.local === 'demo') { // el demo no guarda nada en el celu: siempre arranca de cero
       Object.assign(S, { pin: '', config: CONFIG_DEF, base: [], outbox: [], ultimaSync: 0, necesitaPin: false, ultimaCopia: 0, licencia: null });
@@ -469,18 +511,23 @@
     const h = new Date();
     const dia = n => isoDe(new Date(h.getFullYear(), h.getMonth(), h.getDate() - n));
     return [
-      { id: 'demo4', nombre: 'Carla', apellido: 'Díaz', fecha: dia(2), monto: 11000, medio: 'Transferencia', comprobante: true },
-      { id: 'demo3', nombre: 'Sofía', apellido: 'Ruiz', fecha: dia(1), monto: 15000, medio: 'Mercado Pago', comprobante: true },
-      { id: 'demo2', nombre: 'Martina', apellido: 'Gómez', fecha: dia(0), monto: 9000, medio: 'Efectivo', comprobante: true },
-      { id: 'demo1', nombre: 'Lucía', apellido: 'Pérez', fecha: dia(0), monto: 12500, medio: 'Transferencia', comprobante: false },
+      { id: 'demo4', nombre: 'Carla', apellido: 'Díaz', fecha: dia(2), monto: 11000, medio: 'Transferencia', comprobante: true, atendio: 'Pedro', hora: '17:10' },
+      { id: 'demo3', nombre: 'Sofía', apellido: 'Ruiz', fecha: dia(1), monto: 15000, medio: 'Mercado Pago', comprobante: true, atendio: 'Juli', hora: '11:30' },
+      { id: 'demo2', nombre: 'Martina', apellido: 'Gómez', fecha: dia(0), monto: 9000, medio: 'Efectivo', comprobante: true, atendio: 'Caro', hora: '10:15' },
+      { id: 'demo1', nombre: 'Lucía', apellido: 'Pérez', fecha: dia(0), monto: 12500, medio: 'Transferencia', comprobante: false, atendio: 'Pedro', hora: '12:40' },
     ];
   }
+  // El demo muestra un local con equipo, para que se vea el panel del dueño/a.
+  const CONFIG_DEMO = Object.assign({}, CONFIG_DEF, {
+    negocio: 'Salón de prueba', rol: 'dueno', yo: 'Caro',
+    equipo: [{ nombre: 'Pedro', fijo: 0, comision: 40, porVenta: 0 }, { nombre: 'Juli', fijo: 0, comision: 0, porVenta: 5000 }],
+  });
   function demo(accion, [ops]) {
     if (!navigator.onLine) return Promise.reject(Object.assign(new Error('Sin conexión'), { red: true }));
     return new Promise(ok => setTimeout(() => {
       if (!planillaDemo) planillaDemo = datosDemo();
       (ops || []).forEach(op => aplicar(planillaDemo, op));
-      ok({ config: Object.assign({}, CONFIG_DEF, { negocio: 'Salón de prueba' }), registros: planillaDemo.map(r => Object.assign({}, r)), errores: [] });
+      ok({ config: CONFIG_DEMO, registros: planillaDemo.map(r => Object.assign({}, r)), errores: [] });
     }, 400));
   }
 
@@ -545,7 +592,7 @@
   const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const numEntero = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
   const numDecimal = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtMonto = n => S.config.moneda + (Number.isInteger(n) ? numEntero : numDecimal).format(n);
+  const fmtMonto = n => (n < 0 ? '-' : '') + S.config.moneda + (Number.isInteger(n) ? numEntero : numDecimal).format(Math.abs(n));
   const pad = n => String(n).padStart(2, '0');
   const isoDe = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const hoyISO = () => isoDe(new Date());
@@ -627,6 +674,11 @@
     $('#lnkCompartir').hidden = soloCelu();
     $('#btnActualizar').hidden = soloCelu();
     $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
+    // Equipo: quién está usando este celu. El empleado/a no ve sueldos ni descarga lo de otros.
+    const quien = esEmpleado() ? `👤 ${S.config.yo} · ves solo tus ventas` : hayEquipo() ? `👤 ${duenoNombre()} · ves todo el local` : '';
+    $('#quien').textContent = quien; $('#quien').hidden = !quien;
+    $('#btnEquipo').hidden = !hayEquipo();
+    $('#btnExcel').hidden = esEmpleado();
     // Licencia (solo Tildá Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
@@ -663,7 +715,8 @@
     // pero los que siguen en espera de días anteriores quedan a la vista, abajo, hasta que paguen.
     const esperaVieja = enEspera.filter(r => r.fecha !== hoy);
     let l = S.filtro === 'hoy' ? deHoy.concat(esperaVieja) : S.filtro === 'espera' ? enEspera : S.regs;
-    if (S.q) { const q = norm(S.q); l = l.filter(r => norm(r.nombre + ' ' + r.apellido).includes(q)); }
+    // (El dueño/a con equipo también puede buscar por quién atendió: "Pedro".)
+    if (S.q) { const q = norm(S.q); l = l.filter(r => norm(r.nombre + ' ' + r.apellido + (hayEquipo() ? ' ' + (r.atendio || '') : '')).includes(q)); }
     // Más nuevo primero (por fecha y, dentro del mismo día, por orden de carga).
     l = l.map((r, i) => [r, i])
       .sort((a, b) => a[0].fecha < b[0].fecha ? 1 : a[0].fecha > b[0].fecha ? -1 : b[1] - a[1])
@@ -705,7 +758,7 @@
           <span class="fila"><span class="nombre">${esc(r.nombre)} ${esc(r.apellido)}</span>${r.comprobante
             ? `<span class="monto">${esc(fmtMonto(r.monto))}</span>`
             : `<span class="monto pendiente">${esc(fmtMonto(r.monto))}<small>no suma aún</small></span>`}</span>
-          <span class="meta">${esc(fmtFecha(r.fecha))}${r.medio ? ' · ' + esc(r.medio) : ''}${pendientes.has(r.id) ? ' · <span class="pend">sin subir</span>' : ''}</span>
+          <span class="meta">${esc(fmtFecha(r.fecha))}${horaDe(r) ? ' ' + esc(horaDe(r)) : ''}${r.medio ? ' · ' + esc(r.medio) : ''}${hayEquipo() && r.atendio ? ' · 👤 ' + esc(r.atendio) : ''}${pendientes.has(r.id) ? ' · <span class="pend">sin subir</span>' : ''}</span>
         </button>
         <button class="badge ${r.comprobante ? 'ok' : 'wait'}" data-act="comprobante">
           ${r.comprobante ? '✓ Mostró comprobante' : '⏳ En espera — tocá cuando lo muestre'}
@@ -739,6 +792,15 @@
       `<label class="chip"><input type="radio" name="medio" value="${esc(m)}"${m === sel ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('');
   }
 
+  // "¿Quién atendió?": solo lo ve el dueño/a de un local con equipo (el empleado/a carga siempre a su nombre).
+  function pintarAtendio(sel) {
+    const nombres = [duenoNombre()].concat(S.config.equipo.map(e => e.nombre));
+    if (sel && !nombres.some(n => claveNombre(n) === claveNombre(sel))) nombres.push(sel); // alguien que ya no está en Equipo
+    const elegido = nombres.find(n => claveNombre(n) === claveNombre(sel)) || nombres[0];
+    $('#atendio').innerHTML = nombres.map(n =>
+      `<label class="chip"><input type="radio" name="atendio" value="${esc(n)}"${n === elegido ? ' checked' : ''}><span>${esc(n)}${n === duenoNombre() ? ' (vos)' : ''}</span></label>`).join('');
+  }
+
   function mostrarError(t) { const p = $('#formError'); p.textContent = t; p.hidden = false; }
 
   function abrirForm(r) {
@@ -754,6 +816,9 @@
     const medio = r ? r.medio : (S.config.medios[0] || MEDIOS_DEF[0]);
     pintarMedios(medio);
     marcarSiNo(r ? r.comprobante : esEfectivo(medio));
+    $('#campoAtendio').hidden = !hayEquipo();
+    // Nuevo: queda elegido el último que se usó en este celu (sirve para una tablet compartida).
+    if (hayEquipo()) pintarAtendio(r ? (r.atendio || duenoNombre()) : LS.get(clave('atendio'), duenoNombre()));
     $('#btnEliminar').hidden = !r;
     $('#formError').hidden = true;
     $('#dlg').showModal();
@@ -766,7 +831,9 @@
   F.addEventListener('submit', e => {
     e.preventDefault();
     const medio = F.querySelector('input[name=medio]:checked');
-    const r = {
+    const antes = S.editId ? S.regs.find(x => x.id === S.editId) : null;
+    // Lo que el formulario no muestra (quién atendió, hora) se conserva al editar.
+    const r = Object.assign({}, antes ? { atendio: antes.atendio, hora: antes.hora, creado: antes.creado } : { creado: new Date().toISOString() }, {
       id: S.editId || nuevoId(),
       nombre: F.nombre.value.trim(),
       apellido: F.apellido.value.trim(),
@@ -774,7 +841,13 @@
       monto: parseMonto(F.monto.value),
       medio: medio ? medio.value : '',
       comprobante: F.querySelector('input[name=comprobante]:checked').value === 'si',
-    };
+    });
+    if (hayEquipo()) {
+      const a = F.querySelector('input[name=atendio]:checked');
+      r.atendio = a ? a.value : duenoNombre();
+      LS.set(clave('atendio'), r.atendio);
+    } else if (esEmpleado()) r.atendio = S.config.yo;
+    else if (r.atendio == null) delete r.atendio; // sin equipo: no se manda (la planilla deja lo que había)
     const err = !r.nombre ? 'Poné el nombre.'
       : !r.fecha ? 'Elegí la fecha.'
       : isNaN(r.monto) ? 'El monto no es válido (ej: 12500 o 12.500,50).'
@@ -901,6 +974,74 @@
   });
 
   /* =========================================================
+     Equipo y sueldos (solo el dueño/a)
+     A cada uno le corresponde: sueldo fijo + % de lo que cobró + $ por cada venta cobrada.
+     Lo que no usa, vale 0. Cuenta solo lo cobrado (lo que está en espera, todavía no).
+     ========================================================= */
+  function resumenEquipo(regs, conFijo) {
+    const filas = [], por = {};
+    const sumar = (nombre, datos) => {
+      const f = Object.assign({ nombre, rol: 'otro', ventas: 0, cobrado: 0, espera: 0, fijo: 0, comision: 0, porVenta: 0 }, datos);
+      filas.push(f); por[claveNombre(nombre)] = f; return f;
+    };
+    const dueno = sumar(duenoNombre(), { rol: 'dueno' });
+    por[claveNombre('Dueño/a')] = dueno; // lo cargado antes de poner el nombre del dueño/a en Config
+    (S.config.equipo || []).forEach(e => {
+      if (!por[claveNombre(e.nombre)]) sumar(e.nombre, { rol: 'empleado', fijo: Number(e.fijo) || 0, comision: Number(e.comision) || 0, porVenta: Number(e.porVenta) || 0 });
+    });
+    regs.forEach(r => {
+      const nombre = String(r.atendio || '').trim() || 'Sin asignar';
+      const f = por[claveNombre(nombre)] || sumar(nombre, {});
+      if (r.comprobante) { f.ventas++; f.cobrado += Number(r.monto) || 0; } else f.espera += Number(r.monto) || 0;
+    });
+    const redondo = n => Math.round(n * 100) / 100;
+    filas.forEach(f => {
+      f.corresponde = f.rol !== 'empleado' ? 0
+        : redondo((conFijo ? f.fijo : 0) + f.cobrado * f.comision / 100 + f.ventas * f.porVenta);
+    });
+    const total = filas.reduce((s, f) => s + f.cobrado, 0), pagos = filas.reduce((s, f) => s + f.corresponde, 0);
+    return { filas, total, pagos: redondo(pagos), queda: redondo(total - pagos), espera: filas.reduce((s, f) => s + f.espera, 0) };
+  }
+
+  // "Sueldo $300.000 + 10% de comisión", para que se entienda de dónde sale el número.
+  function comoCobra(f) {
+    const p = [];
+    if (f.fijo) p.push('sueldo ' + fmtMonto(f.fijo));
+    if (f.comision) p.push(String(f.comision).replace('.', ',') + '% de comisión');
+    if (f.porVenta) p.push(fmtMonto(f.porVenta) + ' por venta');
+    return p.length ? p.join(' + ') : 'sin forma de cobro cargada';
+  }
+
+  function pintarEquipo() {
+    const p = periodo($('#dlgEquipo input[name=periodoEquipo]:checked').value);
+    const res = resumenEquipo(S.regs.filter(p.filtro), true);
+    const ventas = n => n === 1 ? '1 venta cobrada' : n + ' ventas cobradas';
+    const html = res.filas.map(f => `
+      <div class="persona">
+        <span class="fila"><b>${esc(f.nombre)}${f.rol === 'dueno' ? ' (vos)' : ''}</b>${f.rol === 'empleado' ? `<span class="le">le toca ${esc(fmtMonto(f.corresponde))}</span>` : ''}</span>
+        <span class="paga">${ventas(f.ventas)} · ${esc(fmtMonto(f.cobrado))}${f.rol === 'empleado' ? ' · ' + esc(comoCobra(f))
+          : f.rol === 'otro' ? ' · no está en la hoja Equipo' : ''}</span>
+        ${f.espera ? `<span class="esp">+ ${esc(fmtMonto(f.espera))} en espera (todavía no cuenta)</span>` : ''}
+      </div>`).join('');
+    $('#equipoTabla').innerHTML = html + `
+      <div class="totales">
+        <div class="fila"><span>Total cobrado</span><b>${esc(fmtMonto(res.total))}</b></div>
+        <div class="fila"><span>Sueldos y comisiones</span><b>− ${esc(fmtMonto(res.pagos))}</b></div>
+        <div class="fila queda${res.queda < 0 ? ' negativa' : ''}"><span>Queda para el local</span><span>${esc(fmtMonto(res.queda))}</span></div>
+      </div>`;
+  }
+
+  $('#btnEquipo').addEventListener('click', () => {
+    const h = new Date();
+    $('#lblEquipoEste').textContent = 'Este mes (' + MES.format(h) + ')';
+    $('#lblEquipoPasado').textContent = 'Mes pasado (' + MES.format(new Date(h.getFullYear(), h.getMonth() - 1, 1)) + ')';
+    pintarEquipo();
+    $('#dlgEquipo').showModal();
+  });
+  $('#equipoPeriodo').addEventListener('change', pintarEquipo);
+  $('#btnEquipoCerrar').addEventListener('click', () => $('#dlgEquipo').close());
+
+  /* =========================================================
      Descargar Excel (se arma en el celu: funciona sin internet)
      ========================================================= */
   const MES = new Intl.DateTimeFormat('es-AR', { month: 'long' });
@@ -916,25 +1057,35 @@
 
   // Arma un .xlsx de verdad (fechas y montos como números, colores del comprobante y total).
   // Si viene "copia", se guarda adentro del archivo (invisible en Excel) para poder recuperarla en la app.
-  function crearXlsx(regs, copia) {
+  // Nombre de quién atendió tal como va al Excel (así las fórmulas de la hoja Equipo lo encuentran).
+  function nombreAtendio(r) {
+    const a = String(r.atendio || '').trim();
+    if (!a) return 'Sin asignar';
+    return claveNombre(a) === claveNombre('Dueño/a') ? duenoNombre() : a;
+  }
+
+  // equipo: null (local sin equipo) o { conFijo } → agrega la columna "Atendió" y la hoja "Equipo".
+  function crearXlsx(regs, copia, equipo) {
     const x = s => String(s == null ? '' : s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
       .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const txt = (ref, v, s) => `<c r="${ref}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
     const num = (ref, v, s) => `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+    const formula = (ref, f, v, s) => `<c r="${ref}" s="${s}"><f>${x(f)}</f><v>${v}</v></c>`;
     const serial = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000); };
     const clave = r => r.fecha || '9999'; // sin fecha → al final
     const orden = regs.slice().sort((a, b) => clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0);
 
     // Estilos: 0 normal · 1 encabezado · 2 fecha · 3 monto · 4 Sí (verde) · 5 No (naranja) · 6 negrita · 7 monto en negrita
-    const titulos = ['Fecha', 'Nombre', 'Apellido', 'Monto', 'Medio de pago', 'Mostró comprobante'];
-    const filas = [`<row r="1">${titulos.map((t, i) => txt('ABCDEF'[i] + 1, t, 1)).join('')}</row>`];
+    const titulos = ['Fecha', 'Nombre', 'Apellido', 'Monto', 'Medio de pago', 'Mostró comprobante'].concat(equipo ? ['Atendió'] : []);
+    const filas = [`<row r="1">${titulos.map((t, i) => txt('ABCDEFG'[i] + 1, t, 1)).join('')}</row>`];
     orden.forEach((r, i) => {
       const n = i + 2;
       filas.push(`<row r="${n}">`
         + (/^\d{4}-\d{2}-\d{2}$/.test(r.fecha || '') ? num('A' + n, serial(r.fecha), 2) : `<c r="A${n}"/>`)
         + txt('B' + n, r.nombre, 0) + txt('C' + n, r.apellido, 0)
         + num('D' + n, Number(r.monto) || 0, 3) + txt('E' + n, r.medio, 0)
-        + txt('F' + n, r.comprobante ? 'Sí' : 'No', r.comprobante ? 4 : 5) + '</row>');
+        + txt('F' + n, r.comprobante ? 'Sí' : 'No', r.comprobante ? 4 : 5)
+        + (equipo ? txt('G' + n, nombreAtendio(r), 0) : '') + '</row>');
     });
     // Total cobrado = solo los que mostraron comprobante. Lo que está en espera va en otra fila.
     const ult = orden.length + 1, tot = ult + 2;
@@ -944,8 +1095,40 @@
     filas.push(sumaSi(tot, 'Total cobrado', 'Sí', orden.filter(r => r.comprobante)));
     filas.push(sumaSi(tot + 1, 'En espera', 'No', orden.filter(r => !r.comprobante)));
 
+    // Hoja "Equipo": cuánto vendió cada uno y cuánto le toca. Todo con fórmulas: si cambiás
+    // el sueldo, el % o el monto por venta (columnas E, F y G), se recalcula solo.
     const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    let hojaEquipo = '';
+    if (equipo) {
+      const res = resumenEquipo(orden, equipo.conFijo);
+      const R = c => `Registros!$${c}$2:$${c}$${ult}`;
+      const rol = { dueno: 'Dueño/a', empleado: 'Empleado/a', otro: 'No está en la hoja Equipo' };
+      const tit = ['Nombre', 'Ventas cobradas', 'Cobrado', 'En espera', equipo.conFijo ? 'Sueldo fijo' : 'Sueldo fijo (no se suma en "Todo")',
+        'Comisión (%)', 'Por cada venta', 'Le corresponde', ''];
+      const fe = [`<row r="1">${tit.map((t, i) => t ? txt('ABCDEFGHI'[i] + 1, t, 1) : '').join('')}</row>`];
+      res.filas.forEach((f, i) => {
+        const n = i + 2, emp = f.rol === 'empleado';
+        fe.push(`<row r="${n}">` + txt('A' + n, f.nombre, 6)
+          + formula('B' + n, `COUNTIFS(${R('G')},$A${n},${R('F')},"Sí")`, f.ventas, 0)
+          + formula('C' + n, `SUMIFS(${R('D')},${R('G')},$A${n},${R('F')},"Sí")`, f.cobrado, 3)
+          + formula('D' + n, `SUMIFS(${R('D')},${R('G')},$A${n},${R('F')},"No")`, f.espera, 3)
+          + (emp ? num('E' + n, equipo.conFijo ? f.fijo : 0, 3) + num('F' + n, f.comision, 0) + num('G' + n, f.porVenta, 3)
+            + formula('H' + n, `E${n}+C${n}*F${n}/100+B${n}*G${n}`, f.corresponde, 7) : '')
+          + txt('I' + n, rol[f.rol], 0) + '</row>');
+      });
+      const u = res.filas.length + 1, t = u + 2;
+      fe.push(`<row r="${t}">${txt('A' + t, 'Total cobrado', 6)}${formula('H' + t, `SUM(C2:C${u})`, res.total, 7)}</row>`);
+      fe.push(`<row r="${t + 1}">${txt('A' + (t + 1), 'Sueldos y comisiones', 6)}${formula('H' + (t + 1), `SUM(H2:H${u})`, res.pagos, 7)}</row>`);
+      fe.push(`<row r="${t + 2}">${txt('A' + (t + 2), 'Queda para el local', 6)}${formula('H' + (t + 2), `H${t}-H${t + 1}`, res.queda, 7)}</row>`);
+      fe.push(`<row r="${t + 4}">${txt('A' + (t + 4), 'Cambiá el sueldo, el % o el monto por venta (columnas E, F y G) y "Le corresponde" se recalcula solo. Cuenta solo lo cobrado.', 0)}</row>`);
+      hojaEquipo = cab + `<worksheet xmlns="${ns}">`
+        + '<cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="15" customWidth="1"/>'
+        + '<col min="3" max="5" width="15" customWidth="1"/><col min="6" max="6" width="13" customWidth="1"/>'
+        + '<col min="7" max="8" width="16" customWidth="1"/><col min="9" max="9" width="26" customWidth="1"/></cols>'
+        + `<sheetData>${fe.join('')}</sheetData></worksheet>`;
+    }
+
     const archivos = {
       '[Content_Types].xml': cab + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -953,16 +1136,20 @@
         + (copia ? '<Default Extension="json" ContentType="application/json"/>' : '')
         + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        + (equipo ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '')
         + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         + '</Types>',
       '_rels/.rels': cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
         + '</Relationships>',
       'xl/workbook.xml': cab + `<workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
-        + '<sheets><sheet name="Registros" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        + '<sheets><sheet name="Registros" sheetId="1" r:id="rId1"/>'
+        + (equipo ? '<sheet name="Equipo" sheetId="2" r:id="rId3"/>' : '') + '</sheets>'
+        + '<calcPr fullCalcOnLoad="1"/></workbook>',
       'xl/_rels/workbook.xml.rels': cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
         + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + (equipo ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' : '')
         + '</Relationships>',
       'xl/styles.xml': cab + `<styleSheet xmlns="${ns}">`
         + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>'
@@ -986,9 +1173,11 @@
       'xl/worksheets/sheet1.xml': cab + `<worksheet xmlns="${ns}">`
         + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
         + '<cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="3" width="18" customWidth="1"/>'
-        + '<col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/></cols>'
+        + '<col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/>'
+        + (equipo ? '<col min="7" max="7" width="18" customWidth="1"/>' : '') + '</cols>'
         + `<sheetData>${filas.join('')}</sheetData></worksheet>`,
     };
+    if (equipo) archivos['xl/worksheets/sheet2.xml'] = hojaEquipo;
     if (copia) archivos[ARCHIVO_COPIA] = copia;
     const enc = new TextEncoder();
     return zipSinComprimir(Object.keys(archivos).map(n => ({ nombre: n, datos: enc.encode(archivos[n]) })));
@@ -1033,7 +1222,8 @@
     return out.replace(/ {2,}/g, ' '); // si se omitió un emoji, que no quede un espacio doble
   }
 
-  function crearPdf(regs, periodoNombre) {
+  // equipo: null (local sin equipo) o { conFijo } → agrega "Atendió" a la tabla y el resumen por persona.
+  function crearPdf(regs, periodoNombre, equipo) {
     const W = 595, H = 842, M = 40; // hoja A4, en puntos
     const col = { tinta: '0.17 0.13 0.15', gris: '0.45 0.40 0.42', rosa: '0.72 0.28 0.48', verde: '0.12 0.48 0.23',
       naranja: '0.71 0.33 0.04', fondo: '0.965 0.89 0.925', suave: '0.98 0.965 0.957', linea: '0.90 0.87 0.86' };
@@ -1076,11 +1266,42 @@
     });
     y -= 18;
 
-    // Tabla
-    const X = { fecha: M + 6, nombre: M + 72, medio: M + 262, montoDer: M + 416, comp: M + 430 };
+    const saltoSiFalta = alto => { if (y < M + alto) { paginas.push(c); c = ''; y = H - M - 10; } };
+
+    // Equipo: cuánto cobró cada uno y cuánto le toca (solo lo ve el dueño/a).
+    if (equipo) {
+      const res = resumenEquipo(orden, equipo.conFijo);
+      c += T(M, y, 'Equipo', 13, true); y -= 8;
+      c += `${col.linea} RG 0.8 w ${M} ${y.toFixed(1)} m ${W - M} ${y.toFixed(1)} l S\n`; y -= 16;
+      res.filas.forEach(f => {
+        saltoSiFalta(60);
+        const izq = `${f.nombre}${f.rol === 'dueno' ? ' (dueño/a)' : ''} · ${f.ventas} venta${f.ventas === 1 ? '' : 's'} · cobrado ${fmtMonto(f.cobrado)}`;
+        c += T(M + 6, y, recortar(izq, 330, 10, true), 10, true);
+        if (f.rol === 'empleado') c += TD(W - M - 6, y, `Le toca ${fmtMonto(f.corresponde)}`, 10, true, col.rosa);
+        y -= 14;
+        const det = f.rol === 'empleado' ? comoCobra(equipo.conFijo ? f : Object.assign({}, f, { fijo: 0 }))
+          : f.rol === 'otro' ? 'No está en la hoja Equipo' : '';
+        const esp = f.espera ? `${det ? ' · ' : ''}+ ${fmtMonto(f.espera)} en espera (no cuenta)` : '';
+        if (det || esp) { c += T(M + 6, y, recortar(det + esp, W - 2 * M - 12, 9, false), 9, false, col.gris); y -= 14; }
+        y -= 4;
+      });
+      saltoSiFalta(80);
+      c += T(M + 6, y, 'Sueldos y comisiones', 10, true) + TD(W - M - 6, y, fmtMonto(res.pagos), 10, true); y -= 16;
+      c += T(M + 6, y, 'Queda para el local', 11, true, col.verde) + TD(W - M - 6, y, fmtMonto(res.queda), 11, true, col.verde); y -= 14;
+      if (!equipo.conFijo) { c += T(M + 6, y, 'En "Todo" no se suman los sueldos fijos (son por mes).', 9, false, col.gris); y -= 14; }
+      y -= 18;
+      saltoSiFalta(80);
+    }
+
+    // Tabla (con equipo, la columna del nombre se achica para que entre "Atendió")
+    const X = equipo
+      ? { fecha: M + 6, nombre: M + 72, atendio: M + 190, medio: M + 270, montoDer: M + 416, comp: M + 430 }
+      : { fecha: M + 6, nombre: M + 72, medio: M + 262, montoDer: M + 416, comp: M + 430 };
+    const finNombre = equipo ? X.atendio : X.medio;
     const encabezado = () => {
       c += `${col.fondo} rg ${M} ${(y - 6).toFixed(1)} ${W - 2 * M} 20 re f\n`;
       c += T(X.fecha, y, 'Fecha', 9, true) + T(X.nombre, y, 'Nombre', 9, true) + T(X.medio, y, 'Medio de pago', 9, true)
+        + (equipo ? T(X.atendio, y, 'Atendió', 9, true) : '')
         + TD(X.montoDer, y, 'Monto', 9, true) + T(X.comp, y, 'Comprobante', 9, true);
       y -= 21;
     };
@@ -1091,7 +1312,8 @@
       const monto = fmtMonto(Number(r.monto) || 0);
       const espacioMedio = X.montoDer - ancho(monto, 9, false) - 12 - X.medio; // que el medio nunca toque el monto
       c += T(X.fecha, y, fecha, 9)
-        + T(X.nombre, y, recortar(`${r.nombre} ${r.apellido || ''}`.trim(), X.medio - X.nombre - 8, 9, false), 9)
+        + T(X.nombre, y, recortar(`${r.nombre} ${r.apellido || ''}`.trim(), finNombre - X.nombre - 8, 9, false), 9)
+        + (equipo ? T(X.atendio, y, recortar(nombreAtendio(r), X.medio - X.atendio - 8, 9, false), 9) : '')
         + T(X.medio, y, recortar(r.medio || '', Math.min(96, espacioMedio), 9, false), 9)
         + TD(X.montoDer, y, monto, 9)
         + T(X.comp, y, r.comprobante ? 'Sí' : 'En espera', 9, true, r.comprobante ? col.verde : col.naranja);
@@ -1205,8 +1427,10 @@
     const esPdf = $('#dlgExcel input[name=formato]:checked').value === 'pdf';
     const nombre = `Tildá - ${nombreArchivo()} - ${p.nombre}.${esPdf ? 'pdf' : 'xlsx'}`;
     $('#dlgExcel').close();
+    // Con equipo: resumen por persona. El sueldo fijo es por mes, así que en "Todo" no se suma.
+    const equipo = hayEquipo() ? { conFijo: b.dataset.periodo !== 'todo' } : null;
     // El PDF en el celu se ofrece para compartir (WhatsApp, mail…); el Excel se descarga.
-    const blob = esPdf ? crearPdf(regs, p.nombre) : crearXlsx(regs);
+    const blob = esPdf ? crearPdf(regs, p.nombre, equipo) : crearXlsx(regs, null, equipo);
     if (await bajarArchivo(blob, nombre, esPdf)) toast(esPdf ? 'PDF listo ✓' : 'Excel listo ✓');
   }));
 
@@ -1364,6 +1588,7 @@
     monto: Number(r && r.monto) || 0,
     medio: String((r && r.medio) || '').trim().slice(0, 100),
     comprobante: !!(r && r.comprobante),
+    creado: r && typeof r.creado === 'string' && !isNaN(new Date(r.creado)) ? r.creado : undefined,
   });
 
   // Lee la copia: el Excel de "Guardar copia" (o una copia vieja en .json).
