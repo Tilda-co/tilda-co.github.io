@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tildá</title>
+<title>Tiky</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#faf6f4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tildá">
+<meta name="apple-mobile-web-app-title" content="Tiky">
 <script>
   // Aplica el tema elegido antes de pintar, así no "parpadea" al abrir.
   try { var t = localStorage.getItem('tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}
@@ -204,7 +204,7 @@
      ========================================================= */
   :root { --suave: cubic-bezier(.2, .8, .2, 1); --rebote: cubic-bezier(.34, 1.56, .64, 1); }
 
-  /* Entrada: el logo de Tildá se dibuja y se va (~1,2 s). La app ya carga por detrás. */
+  /* Entrada: el logo de Tiky se dibuja y se va (~1,2 s). La app ya carga por detrás. */
   .intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
     background: radial-gradient(circle at 50% 40%, #c95a8b, #b8487a 60%, #9e3a67);
     animation: introSalir .4s var(--suave) .95s forwards; }
@@ -295,7 +295,7 @@
 <div class="intro" id="intro" aria-hidden="true">
   <div class="logo">
     <svg viewBox="0 0 100 100"><rect class="caja-logo" x="2" y="2" width="96" height="96" rx="26"/><path class="tilde" pathLength="100" d="M27 52 L44 69 L74 35"/></svg>
-    <div class="nombre-intro">Tildá</div>
+    <div class="nombre-intro">Tiky</div>
   </div>
 </div>
 
@@ -303,7 +303,7 @@
 <section class="conectar" id="conectar" hidden>
   <div class="caja">
     <form id="formConectar" novalidate>
-      <p class="marca">✓ Tildá</p>
+      <p class="marca">✓ Tiky</p>
       <h2>Conectar local</h2>
       <p class="ayuda">Pegá el link que te pasaron para este local.</p>
       <label>Link del local<input name="link" autocomplete="off" placeholder="https://…"></label>
@@ -417,9 +417,9 @@
 
 <dialog id="dlgActivar">
   <form id="formActivar" novalidate>
-    <p class="marca">✓ Tildá</p>
-    <h2>Activá tu Tildá</h2>
-    <p class="ayuda">Escribí el código que te pasaron (por ejemplo TLD-K7M3-Q9PX). Necesitás internet solo esta vez.</p>
+    <p class="marca">✓ Tiky</p>
+    <h2>Activá tu Tiky</h2>
+    <p class="ayuda">Escribí el código que te pasaron (por ejemplo TKY-K7M3-Q9PX). Necesitás internet solo esta vez.</p>
     <label>Código de activación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <p class="error" id="activarError" hidden></p>
     <button type="submit" class="pri ancho" id="btnActivar">Activar</button>
@@ -523,11 +523,11 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.7';
+  const VERSION = '4.8';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = 'Tildá tiene un diseño renovado, con animaciones más fluidas: nueva entrada, menús que se deslizan y pestañas nuevas.';
+  const NOVEDADES = 'Tildá ahora se llama Tiky. Es la misma app, con todos tus datos y tu código: solo cambió el nombre.';
 
-  // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
+  // Link /exec de tu planilla "Licencias Tiky". Vacío = "Tiky Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
 
   const MEDIOS_DEF = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Tarjeta'];
@@ -628,7 +628,7 @@
 
   // Demo: una VIDRIERA para mostrar la app. Arranca con clientas de ejemplo, no guarda nada en el
   // celu (se borra al cerrar), tiene tope de registros y no descarga archivos. Así no sirve como
-  // "Tildá gratis" para quien no paga.
+  // "Tiky gratis" para quien no paga.
   const DEMO_MAX = 15;
   let planillaDemo = null;
   function datosDemo() {
@@ -691,7 +691,7 @@
   }
 
   // Todo cambio se guarda primero en el celu y después se intenta subir.
-  const MSG_TOPE_DEMO = `En la demo podés cargar hasta ${DEMO_MAX} registros. Para usarla de verdad, pedí tu Tildá.`;
+  const MSG_TOPE_DEMO = `En la demo podés cargar hasta ${DEMO_MAX} registros. Para usarla de verdad, pedí tu Tiky.`;
   const topeDemo = op => S.local === 'demo' && (!op || (op.t === 'guardar' && !S.regs.some(x => x.id === op.r.id)))
     && S.regs.length >= DEMO_MAX;
 
@@ -845,7 +845,7 @@
     $('#quien').textContent = quien; $('#quien').hidden = !quien;
     $('#btnEquipo').hidden = !hayEquipo();
     $('#btnExcel').hidden = esEmpleado();
-    // Licencia (solo Tildá Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
+    // Licencia (solo Tiky Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
     $('#avisoLicencia').hidden = puede;
@@ -859,7 +859,7 @@
     if (soloCelu() && S.licencia) {
       info.textContent = `Licencia ${S.licencia.codigo}` + (S.licencia.vence ? ` · vence el ${fmtDia(S.licencia.vence)}` : ' · sin vencimiento');
     }
-    document.title = S.config.negocio ? S.config.negocio + ' · Tildá' : 'Tildá';
+    document.title = S.config.negocio ? S.config.negocio + ' · Tiky' : 'Tiky';
     const w = palabras();
     $('#lblHoy').textContent = w.p + ' hoy';
     $('#btnNueva').textContent = '+ Agregar ' + w.sl;
@@ -1112,7 +1112,7 @@
   });
 
   // Cerrar sesión: borra de ESTE aparato lo guardado de este local.
-  //  - Tildá Solo: datos, ajustes y licencia (no hay otra copia: por eso pide confirmar dos veces).
+  //  - Tiky Solo: datos, ajustes y licencia (no hay otra copia: por eso pide confirmar dos veces).
   //  - Planes Equipo: PIN y copia local. La planilla no se toca.
   function borrarDelAparato(local) {
     const pref = 'g:' + local + ':';
@@ -1420,7 +1420,7 @@
     let c = '', y = H - M;
 
     // Encabezado
-    c += T(M, y - 8, 'Tildá', 11, true, col.rosa); y -= 34;
+    c += T(M, y - 8, 'Tiky', 11, true, col.rosa); y -= 34;
     c += T(M, y, recortar(negocio, W - 2 * M, 20, true), 20, true); y -= 18;
     c += T(M, y, `${titulo} · generado el ${pad(ahora.getDate())}/${pad(ahora.getMonth() + 1)}/${ahora.getFullYear()} ${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`, 10, false, col.gris);
     y -= 26;
@@ -1507,7 +1507,7 @@
 
     // Pie de página: "Página X de N"
     const N = paginas.length;
-    const conPie = paginas.map((p, i) => p + T(M, 24, recortar(`Tildá · ${negocio}`, 300, 8, false), 8, false, col.gris)
+    const conPie = paginas.map((p, i) => p + T(M, 24, recortar(`Tiky · ${negocio}`, 300, 8, false), 8, false, col.gris)
       + TD(W - M, 24, `Página ${i + 1} de ${N}`, 8, false, col.gris));
 
     // Armado del archivo PDF
@@ -1588,7 +1588,7 @@
   }
 
   $('#btnExcel').addEventListener('click', () => {
-    if (S.local === 'demo') { toast('En la demo no se descargan archivos (Excel ni PDF): es parte de la versión completa de Tildá.', true); return; }
+    if (S.local === 'demo') { toast('En la demo no se descargan archivos (Excel ni PDF): es parte de la versión completa de Tiky.', true); return; }
     const h = new Date();
     $('#dlgExcel [data-periodo=este]').textContent = 'Este mes (' + MES.format(h) + ')';
     $('#dlgExcel [data-periodo=pasado]').textContent = 'Mes pasado (' + MES.format(new Date(h.getFullYear(), h.getMonth() - 1, 1)) + ')';
@@ -1600,7 +1600,7 @@
     const regs = S.regs.filter(p.filtro);
     if (!regs.length) { toast('No hay registros de ' + p.nombre + '.', true); return; }
     const esPdf = $('#dlgExcel input[name=formato]:checked').value === 'pdf';
-    const nombre = `Tildá - ${nombreArchivo()} - ${p.nombre}.${esPdf ? 'pdf' : 'xlsx'}`;
+    const nombre = `Tiky - ${nombreArchivo()} - ${p.nombre}.${esPdf ? 'pdf' : 'xlsx'}`;
     $('#dlgExcel').close();
     // Con equipo: resumen por persona. El sueldo fijo es por mes, así que en "Todo" no se suma.
     const equipo = hayEquipo() ? { conFijo: b.dataset.periodo !== 'todo' } : null;
@@ -1610,14 +1610,15 @@
   }));
 
   /* =========================================================
-     Licencia de "Tildá Solo" (código de activación)
+     Licencia de "Tiky Solo" (código de activación)
      Cada código sirve para UN aparato. El servidor de licencias solo recibe
      el código y un número al azar del aparato: nunca datos de clientas.
      ========================================================= */
   const fmtDia = iso => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
   const fmtCodigo = c => {
     const n = String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return /^TLD[A-Z0-9]{8}$/.test(n) ? `TLD-${n.slice(3, 7)}-${n.slice(7)}` : n;
+    // TKY-… son los códigos nuevos; los TLD-… (de cuando se llamaba Tildá) siguen valiendo.
+    return /^(TKY|TLD)[A-Z0-9]{8}$/.test(n) ? `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}` : n;
   };
   function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
   function puedeCargar() {
@@ -1625,8 +1626,8 @@
     return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
   }
   function msgLicencia() {
-    if (!S.licencia) return 'Activá Tildá con tu código para empezar a cargar.';
-    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tildá.';
+    if (!S.licencia) return 'Activá Tiky con tu código para empezar a cargar.';
+    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
     if (S.licencia.estado !== 'activo') return `Este aparato ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
     return `Tu licencia venció el ${fmtDia(S.licencia.vence)}. ${resto}`;
   }
@@ -1665,7 +1666,7 @@
     e.preventDefault();
     const codigo = fmtCodigo(e.target.codigo.value);
     const err = $('#activarError');
-    if (codigo.length < 8) { err.textContent = 'Revisá el código: tiene letras y números, como TLD-K7M3-Q9PX.'; err.hidden = false; return; }
+    if (codigo.length < 8) { err.textContent = 'Revisá el código: tiene letras y números, como TKY-K7M3-Q9PX.'; err.hidden = false; return; }
     const b = $('#btnActivar'); b.disabled = true; b.textContent = 'Activando…'; err.hidden = true;
     try {
       const d = await pedirLicencia('activar', codigo);
@@ -1673,7 +1674,7 @@
       S.config = Object.assign({}, S.config, { negocio: d.negocio });
       guardarEnCelu(); render(); pintarEstado();
       $('#dlgActivar').close();
-      toast('¡Tildá activada! ✓');
+      toast('¡Tiky activada! ✓');
       abrirAjustes();
     } catch (er) {
       err.textContent = er.red ? 'No hay conexión. Para activar necesitás internet (solo esta vez).' : er.message;
@@ -1746,9 +1747,9 @@
   // La copia es un Excel normal (se puede abrir y mirar) que además lleva adentro todo lo
   // necesario para recuperar la app: ajustes + registros.
   $('#btnCopia').addEventListener('click', async () => {
-    const datos = { app: 'Tildá', version: 1, creada: new Date().toISOString(), config: S.config, registros: S.regs };
+    const datos = { app: 'Tiky', version: 1, creada: new Date().toISOString(), config: S.config, registros: S.regs };
     const blob = crearXlsx(S.regs, JSON.stringify(datos));
-    const nombre = `Tildá - copia de seguridad - ${nombreArchivo()} - ${isoDe(new Date())}.xlsx`;
+    const nombre = `Tiky - copia de seguridad - ${nombreArchivo()} - ${isoDe(new Date())}.xlsx`;
     if (await bajarArchivo(blob, nombre, true)) {
       S.ultimaCopia = Date.now(); guardarEnCelu(); pintarEstado();
       toast('Copia lista ✓ Guardala fuera del celu: WhatsApp, mail o Drive');
@@ -1812,8 +1813,9 @@
     if (!archivo) return;
     let datos = null;
     try { datos = await leerCopia(archivo); } catch (er) {}
-    if (!datos || datos.app !== 'Tildá' || !Array.isArray(datos.registros)) {
-      toast('Ese archivo no es una copia de Tildá. Elegí el que bajaste con "💾 Guardar copia".', true);
+    // (Las copias guardadas cuando la app se llamaba "Tildá" también se pueden abrir.)
+    if (!datos || !['Tiky', 'Tildá'].includes(datos.app) || !Array.isArray(datos.registros)) {
+      toast('Ese archivo no es una copia de Tiky. Elegí el que bajaste con "💾 Guardar copia".', true);
       return;
     }
     const regs = datos.registros.map(limpiarReg).filter(r => r.nombre);
@@ -1892,7 +1894,7 @@
     const h = new Date(), manana = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1, 0, 0, 5);
     setTimeout(() => { if (S.local) { render(); pintarEstado(); } aLaMedianoche(); }, manana - h);
   })();
-  // Tildá Solo: aunque la dejen abierta todo el día en el mostrador, la licencia se vuelve a
+  // Tiky Solo: aunque la dejen abierta todo el día en el mostrador, la licencia se vuelve a
   // chequear sola (verificarLicencia ya se frena a sí misma para no consultar más de cada 5 minutos).
   setInterval(() => { if (document.visibilityState === 'visible') verificarLicencia(); }, 60000);
 
@@ -1932,7 +1934,7 @@
     const el = $('#avisoVersion');
     if (PRUEBA) { el.hidden = true; return; }
     if (versionNueva) {
-      el.innerHTML = '✨ <b>Hay una versión nueva de Tildá</b> (' + esc(versionNueva.numero) + ').'
+      el.innerHTML = '✨ <b>Hay una versión nueva de Tiky</b> (' + esc(versionNueva.numero) + ').'
         + '<div class="botones"><button type="button" class="pri" data-act="actualizar">Actualizar ahora</button></div>';
       el.hidden = false; return;
     }
@@ -1942,7 +1944,7 @@
       LS.set('versionVista', VERSION);
       // Solo a quien ya la usaba (a alguien que recién la instala no le decimos "se actualizó").
       if (vista && NOVEDADES) {
-        el.innerHTML = '✨ <b>Tildá se actualizó a la versión ' + esc(VERSION) + '</b><br>' + esc(NOVEDADES)
+        el.innerHTML = '✨ <b>Tiky se actualizó a la versión ' + esc(VERSION) + '</b><br>' + esc(NOVEDADES)
           + '<div class="botones"><button type="button" data-act="cerrar-aviso">Entendido</button></div>';
         el.hidden = false; return;
       }
@@ -1979,7 +1981,7 @@
   pintarAvisoVersion();
 
   /* ---------- Arranque ---------- */
-  $('#version').textContent = 'Tildá · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
+  $('#version').textContent = 'Tiky · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
   if (PRUEBA) {
     // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
     $('#demo').textContent = '🧪 Prueba del diseño nuevo · datos de ejemplo (no toca tus datos reales)';
