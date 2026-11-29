@@ -197,9 +197,107 @@
     font-size: 14px; transition: .2s; max-width: calc(100% - 32px); text-align: center; z-index: 20; }
   .toast.ver { opacity: 1; transform: translateX(-50%) translateY(0); }
   .toast.mal { background: var(--danger); color: #fff; border-radius: 14px; }
+
+  /* =========================================================
+     Movimiento: todo con transform y opacity (fluido aun en celus modestos).
+     Si el celu tiene "reducir movimiento" activado, se apaga (ver al final).
+     ========================================================= */
+  :root { --suave: cubic-bezier(.2, .8, .2, 1); --rebote: cubic-bezier(.34, 1.56, .64, 1); }
+
+  /* Entrada: el logo de Tildá se dibuja y se va (~1,2 s). La app ya carga por detrás. */
+  .intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+    background: radial-gradient(circle at 50% 40%, #c95a8b, #b8487a 60%, #9e3a67);
+    animation: introSalir .4s var(--suave) .95s forwards; }
+  .intro .logo { display: grid; justify-items: center; gap: 14px; animation: introLogo .4s var(--suave) .95s forwards; }
+  .intro svg { width: 92px; height: 92px; overflow: visible; }
+  .intro .caja-logo { fill: rgba(255, 255, 255, .16); transform-origin: 50px 50px; transform-box: view-box; animation: introCaja .55s var(--rebote) both; }
+  .intro .tilde { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100; animation: introTilde .42s var(--suave) .2s forwards; }
+  .intro .nombre-intro { color: #fff; font-size: 30px; font-weight: 800; letter-spacing: .3px; opacity: 0;
+    animation: introTexto .4s var(--suave) .42s forwards; }
+  @keyframes introCaja { from { transform: scale(.5); opacity: 0; } }
+  @keyframes introTilde { to { stroke-dashoffset: 0; } }
+  @keyframes introTexto { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes introLogo { to { transform: scale(1.1); opacity: 0; } }
+  @keyframes introSalir { to { opacity: 0; visibility: hidden; } }
+
+  /* La pantalla aparece subiendo apenas (al abrir, justo cuando se va el logo). */
+  @keyframes subirSuave { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes fabEntra { from { opacity: 0; transform: translateY(30px) scale(.92); } }
+  #app:not([hidden]) header { animation: subirSuave .45s var(--suave) backwards; }
+  #app:not([hidden]) main, #app:not([hidden]) .pie { animation: subirSuave .5s var(--suave) .06s backwards; }
+  #app:not([hidden]) .fab { animation: fabEntra .5s var(--rebote) .15s backwards; }
+  .conectar:not([hidden]) .caja { animation: subirSuave .5s var(--suave) backwards; }
+  body.con-intro header { animation-delay: .85s !important; }
+  body.con-intro main, body.con-intro .pie, body.con-intro .conectar .caja { animation-delay: .93s !important; }
+  body.con-intro .fab { animation-delay: 1.05s !important; }
+
+  /* Menús (formularios, PIN, descargas…): suben desde abajo como una hoja, y bajan al cerrar. */
+  dialog[open] { animation: hojaSube .34s var(--suave); }
+  dialog[open]::backdrop { animation: fondoAparece .34s ease; }
+  dialog.cerrando { animation: hojaBaja .2s ease-in forwards; }
+  dialog.cerrando::backdrop { animation: fondoSeVa .2s ease-in forwards; }
+  @keyframes hojaSube { from { transform: translateY(100%); } }
+  @keyframes hojaBaja { to { transform: translateY(100%); } }
+  @media (min-width: 600px) {
+    @keyframes hojaSube { from { transform: translateY(24px) scale(.97); opacity: 0; } }
+    @keyframes hojaBaja { to { transform: translateY(16px) scale(.97); opacity: 0; } }
+  }
+  @keyframes fondoAparece { from { opacity: 0; } }
+  @keyframes fondoSeVa { to { opacity: 0; } }
+
+  /* Lista: las tarjetas entran en cascada; la recién cargada brilla; la que cambia "late". */
+  @keyframes itemEntra { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes itemSale { to { opacity: 0; transform: translateX(48px); } }
+  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(184, 72, 122, .55); } 100% { box-shadow: 0 0 0 14px rgba(184, 72, 122, 0); } }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.04); } 100% { transform: scale(1); } }
+  .entra { animation: itemEntra .42s var(--suave) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+  .item.resalta { animation: itemEntra .42s var(--suave) backwards, resalta .9s ease-out .3s; }
+  .item.late .badge { animation: pop .38s var(--rebote); }
+  .item.sale { animation: itemSale .26s ease-in forwards; pointer-events: none; }
+
+  /* Pestañas Hoy / En espera / Todos: una píldora que se desliza a la elegida. */
+  .tabs { position: relative; gap: 0; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+  .tabs::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3);
+    border-radius: 999px; background: var(--ink); transform: translateX(calc(var(--t, 0) * 100%));
+    transition: transform .38s var(--suave); }
+  .tab, .tab[aria-pressed="true"] { position: relative; z-index: 1; background: transparent; border-color: transparent; transition: color .3s; }
+  .tab[aria-pressed="true"] { color: var(--bg); }
+
+  /* Números de arriba: cuando cambian, la tarjetita late. */
+  .stat.late { animation: pop .45s var(--rebote); }
+
+  /* Botones: se "hunden" un poquito al tocarlos. */
+  button { transition: transform .14s ease, background-color .25s, color .25s, border-color .25s, opacity .2s; }
+  button:active:not(:disabled):not(.cuerpo) { transform: scale(.96); }
+  .cuerpo:active { opacity: .65; }
+  .fab:active { transform: scale(.97); }
+  .chip span, .sino span { transition: background-color .2s, color .2s, border-color .2s; }
+  .chip input:checked + span, .sino input:checked + span { animation: pop .3s var(--rebote); }
+
+  /* Carteles y mensajes */
+  .aviso:not([hidden]) { animation: subirSuave .4s var(--suave) backwards; }
+  .toast { transition: opacity .25s, transform .4s var(--rebote); }
+  header { transition: box-shadow .25s; }
+  header.con-sombra { box-shadow: 0 6px 18px rgba(20, 10, 15, .08); }
+
+  /* Reducir movimiento (accesibilidad): sin animaciones. */
+  @media (prefers-reduced-motion: reduce) {
+    .intro { display: none; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important;
+      animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
 </style>
 </head>
-<body>
+<body class="con-intro">
+
+<!-- Animación de entrada (se saca sola al segundo) -->
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="logo">
+    <svg viewBox="0 0 100 100"><rect class="caja-logo" x="2" y="2" width="96" height="96" rx="26"/><path class="tilde" pathLength="100" d="M27 52 L44 69 L74 35"/></svg>
+    <div class="nombre-intro">Tildá</div>
+  </div>
+</div>
 
 <!-- Pantalla para conectar el celu con la planilla de un local -->
 <section class="conectar" id="conectar" hidden>
@@ -389,6 +487,32 @@
 <script>
   const $ = s => document.querySelector(s);
 
+  // PRUEBA = true: página para probar cambios de diseño. Abre siempre la demo y no toca nada de la
+  // app de verdad (ni el local recordado, ni los avisos de versión). En index.html va en false.
+  const PRUEBA = false;
+
+  /* ---------- Movimiento ---------- */
+  const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // La animación de entrada se saca sola. Después, la app ya no espera al logo.
+  setTimeout(() => { const i = $('#intro'); if (i) i.remove(); document.body.classList.remove('con-intro'); }, 1500);
+
+  // Los menús (dialog) bajan antes de cerrarse, en vez de desaparecer de golpe.
+  (function () {
+    const cerrar = HTMLDialogElement.prototype.close, abrir = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.close = function (v) {
+      if (!this.open || sinMovimiento()) return cerrar.call(this, v);
+      if (this._cerrando) return;
+      this.classList.add('cerrando');
+      this._cerrando = setTimeout(() => { this._cerrando = null; this.classList.remove('cerrando'); cerrar.call(this, v); }, 190);
+    };
+    HTMLDialogElement.prototype.showModal = function () {
+      // Si se vuelve a abrir mientras bajaba, se queda abierto.
+      if (this._cerrando) { clearTimeout(this._cerrando); this._cerrando = null; this.classList.remove('cerrando'); return; }
+      if (!this.open) abrir.call(this);
+    };
+  })();
+
   /* =========================================================
      Datos guardados en el celu (para funcionar sin internet)
      ========================================================= */
@@ -399,9 +523,9 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.6';
+  const VERSION = '4.7';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = 'Ahora cada venta muestra la hora en que se cargó. Y en los locales con equipo, queda anotado quién atendió.';
+  const NOVEDADES = 'Tildá tiene un diseño renovado, con animaciones más fluidas: nueva entrada, menús que se deslizan y pestañas nuevas.';
 
   // Link /exec de tu planilla "Licencias Tildá". Vacío = "Tildá Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -667,11 +791,53 @@
     } else $('#ultima').textContent = 'Todavía no se conectó con la planilla.';
   }
 
-  function render() {
+  // Pinta la pantalla y después le pone el movimiento (lo nuevo entra, lo que cambió late).
+  function render() { pintar(); efectos(); }
+
+  let idsEnPantalla = new Set(), animarTodo = true, resaltar = null;
+  function efectos() {
+    const lista = $('#lista');
+    $('.tabs').style.setProperty('--t', ['hoy', 'espera', 'todos'].indexOf(S.filtro));
+    if (sinMovimiento()) { idsEnPantalla = new Set(); return; }
+    const antes = animarTodo ? new Set() : idsEnPantalla;
+    const ahora = new Set();
+    let n = 0;
+    for (const el of lista.children) {
+      const id = el.dataset && el.dataset.id;
+      if (id) ahora.add(id);
+      // Entra en cascada: todo, al abrir o cambiar de pestaña; después, solo lo que aparece nuevo.
+      if (id ? !antes.has(id) : animarTodo) { el.style.setProperty('--i', Math.min(n++, 12)); el.classList.add('entra'); }
+    }
+    if (resaltar) {
+      const el = lista.querySelector(`.item[data-id="${CSS.escape(resaltar.id)}"]`);
+      if (el) el.classList.add(resaltar.clase);
+      resaltar = null;
+    }
+    idsEnPantalla = ahora; animarTodo = false;
+  }
+
+  // Los números de arriba "corren" hasta el valor nuevo y la tarjetita late.
+  function ponerNumero(el, valor, fmt) {
+    const antes = el.dataset.v === undefined ? NaN : Number(el.dataset.v);
+    el.dataset.v = valor;
+    cancelAnimationFrame(el._raf);
+    if (!isFinite(antes) || antes === valor || sinMovimiento()) { el.textContent = fmt(valor); return; }
+    const caja = el.closest('.stat');
+    if (caja) { caja.classList.remove('late'); void caja.offsetWidth; caja.classList.add('late'); }
+    const t0 = performance.now(), dur = 500;
+    const paso = t => {
+      const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(p < 1 ? Math.round(antes + (valor - antes) * e) : valor);
+      if (p < 1) el._raf = requestAnimationFrame(paso);
+    };
+    el._raf = requestAnimationFrame(paso);
+  }
+
+  function pintar() {
     const negocio = S.config.negocio || (soloCelu() ? 'Mi negocio' : 'Conectando…');
     $('#negocio').textContent = negocio;
     $('#accionesCelu').hidden = !soloCelu();
-    $('#lnkCompartir').hidden = soloCelu();
+    $('#lnkCompartir').hidden = soloCelu() || PRUEBA;
     $('#btnActualizar').hidden = soloCelu();
     $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
     // Equipo: quién está usando este celu. El empleado/a no ve sueldos ni descarga lo de otros.
@@ -704,10 +870,10 @@
     // Al cobrado solo suma lo confirmado. Lo que está en espera se muestra aparte, en naranja.
     const sumar = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
     const esperaDeHoy = sumar(deHoy.filter(r => !r.comprobante));
-    $('#totalHoy').textContent = fmtMonto(sumar(deHoy.filter(r => r.comprobante)));
+    ponerNumero($('#totalHoy'), sumar(deHoy.filter(r => r.comprobante)), fmtMonto);
     $('#esperaHoy').textContent = esperaDeHoy ? '+ ' + fmtMonto(esperaDeHoy) + ' en espera' : '';
-    $('#nHoy').textContent = deHoy.length;
-    $('#nEspera').textContent = enEspera.length;
+    ponerNumero($('#nHoy'), deHoy.length, String);
+    ponerNumero($('#nEspera'), enEspera.length, String);
     document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-pressed', b.dataset.filtro === S.filtro));
 
     const pendientes = new Set(S.outbox.map(op => op.t === 'guardar' ? op.r.id : op.id));
@@ -771,11 +937,18 @@
     if (!puedeCargar()) { toast(msgLicencia(), true); return; }
     const si = !r.comprobante;
     if (!si && !confirm(`¿Volver a poner "En espera" a ${r.nombre}?`)) return;
-    if (cambio({ t: 'comprobante', id, si })) {
-      const dia = r.fecha === hoyISO() ? '' : ' del ' + fmtFecha(r.fecha);
-      toast(si ? `Comprobante OK ✓ Se sumaron ${fmtMonto(r.monto)} a lo cobrado${dia}`
-               : `Quedó en espera. ${fmtMonto(r.monto)} no suma hasta que lo muestre`);
-    }
+    const hacer = () => {
+      resaltar = { id, clase: 'late' };
+      if (cambio({ t: 'comprobante', id, si })) {
+        const dia = r.fecha === hoyISO() ? '' : ' del ' + fmtFecha(r.fecha);
+        toast(si ? `Comprobante OK ✓ Se sumaron ${fmtMonto(r.monto)} a lo cobrado${dia}`
+                 : `Quedó en espera. ${fmtMonto(r.monto)} no suma hasta que lo muestre`);
+      }
+    };
+    // En la pestaña "En espera", la tarjeta que ya pagó se va deslizando antes de desaparecer.
+    const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+    if (el && si && S.filtro === 'espera' && !sinMovimiento()) { el.classList.add('sale'); setTimeout(hacer, 240); }
+    else hacer();
   }
 
   /* =========================================================
@@ -855,6 +1028,7 @@
     if (err) return mostrarError(err);
     const editando = !!S.editId;
     $('#dlg').close();
+    resaltar = { id: r.id, clase: editando ? 'late' : 'resalta' };
     if (cambio({ t: 'guardar', r })) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
       + (r.comprobante ? '' : ' En espera: se suma a lo cobrado cuando lo muestre')
       + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
@@ -871,7 +1045,7 @@
      PIN, conectar local, compartir
      ========================================================= */
   function pedirPin() {
-    const d = $('#dlgPin'); if (d.open) return;
+    const d = $('#dlgPin'); if (d.open && !d._cerrando) return;
     $('#pinError').hidden = !S.pin;
     S.pin = ''; guardarEnCelu();
     $('#formPin').reset();
@@ -896,7 +1070,8 @@
 
   function entrar(local) {
     S.local = local;
-    if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
+    if (PRUEBA) {} // la página de prueba no toca el local que recuerda la app de verdad
+    else if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
     try { LS.del('demo:planilla'); LS.del('demo:config'); } catch (e) {} // restos de versiones viejas del demo
     ponerLocalEnDireccion(local);
     S.estado = ''; S.errorMsg = '';
@@ -1676,7 +1851,9 @@
   $('#btnTema').addEventListener('click', () => {
     const t = TEMAS[(TEMAS.indexOf(temaGuardado()) + 1) % TEMAS.length];
     try { localStorage.setItem('tema', t); } catch (e) {}
-    aplicarTema(t);
+    // Si el celu lo permite, el cambio claro/noche se funde suave en vez de saltar.
+    if (document.startViewTransition && !sinMovimiento()) document.startViewTransition(() => aplicarTema(t));
+    else aplicarTema(t);
     toast(NOMBRE_TEMA[t]);
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => aplicarTema(temaGuardado()));
@@ -1689,7 +1866,12 @@
   $('#btnNueva').addEventListener('click', () => abrirForm(null));
   $('#btnActualizar').addEventListener('click', sincronizar);
   $('#buscar').addEventListener('input', e => { S.q = e.target.value.trim(); render(); });
-  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { S.filtro = b.dataset.filtro; render(); }));
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+    if (S.filtro === b.dataset.filtro) return;
+    S.filtro = b.dataset.filtro; animarTodo = true; render();
+  }));
+  // Al bajar, la barra de arriba toma una sombrita (se nota que queda fija).
+  addEventListener('scroll', () => $('header').classList.toggle('con-sombra', scrollY > 4), { passive: true });
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const id = b.closest('.item').dataset.id;
@@ -1717,7 +1899,8 @@
   // Guarda la app en el celu para que abra sin internet.
   // (El "?v=3" identifica al guardián nuevo, el que deja pasar la búsqueda de versiones.)
   const SW_URL = 'sw.js?v=3';
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // (La página de prueba no lo instala: así no se mezcla con la app de verdad.)
+  if (!PRUEBA && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register(SW_URL).catch(() => {});
   }
 
@@ -1727,6 +1910,7 @@
      están guardados en el celu). Después de actualizar muestra una vez las NOVEDADES. */
   let ultimaBusqueda = 0, versionNueva = null;
   async function buscarVersionNueva(urgente) {
+    if (PRUEBA) return; // la página de prueba no se "actualiza" sola
     if (!navigator.onLine || document.visibilityState !== 'visible' || versionNueva) return;
     if (!urgente && Date.now() - ultimaBusqueda < 5 * 60000) return;
     // Si el celu todavía tiene el guardián viejo, esperamos a la próxima apertura (ya viene el nuevo).
@@ -1746,6 +1930,7 @@
 
   function pintarAvisoVersion() {
     const el = $('#avisoVersion');
+    if (PRUEBA) { el.hidden = true; return; }
     if (versionNueva) {
       el.innerHTML = '✨ <b>Hay una versión nueva de Tildá</b> (' + esc(versionNueva.numero) + ').'
         + '<div class="botones"><button type="button" class="pri" data-act="actualizar">Actualizar ahora</button></div>';
@@ -1794,10 +1979,17 @@
   pintarAvisoVersion();
 
   /* ---------- Arranque ---------- */
-  $('#version').textContent = 'Tildá · versión ' + VERSION;
-  const desdeLink = extraerLocal(location.search);
-  const local = desdeLink || LS.get('ultimoLocal', null);
-  if (local) entrar(local); else mostrarConectar();
+  $('#version').textContent = 'Tildá · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
+  if (PRUEBA) {
+    // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
+    $('#demo').textContent = '🧪 Prueba del diseño nuevo · datos de ejemplo (no toca tus datos reales)';
+    ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true);
+    entrar('demo');
+  } else {
+    const desdeLink = extraerLocal(location.search);
+    const local = desdeLink || LS.get('ultimoLocal', null);
+    if (local) entrar(local); else mostrarConectar();
+  }
 </script>
 </body>
 </html>
