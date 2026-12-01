@@ -103,6 +103,7 @@
   #dlgBloqueo { margin: auto; border-radius: 20px; max-width: min(400px, calc(100% - 32px)); }
   .opcion-nube { margin-top: 10px; }
   .opcion-nube small, #btnSoloCelu small { font-weight: 400; color: var(--muted); }
+  .pri.opcion-nube small { color: inherit; opacity: .85; }
   .celu.dos-botones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .codigo-grande { margin: 4px 0 14px; padding: 14px 10px; border-radius: 12px; background: var(--bg); border: 2px dashed var(--accent);
     font: 700 19px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; word-break: break-all; }
@@ -361,17 +362,16 @@
 <!-- Pantalla para conectar el celu con la planilla de un local -->
 <section class="conectar" id="conectar" hidden>
   <div class="caja">
-    <form id="formConectar" novalidate>
-      <p class="marca">✓ Tiky</p>
-      <h2>Conectar local</h2>
-      <p class="ayuda">Pegá el link que te pasaron para este local.</p>
+    <p class="marca">✓ Tiky</p>
+    <h2>¿Cómo vas a usar Tiky?</h2>
+    <button class="pri ancho opcion-nube" id="btnCrearNegocio">Crear mi negocio con equipo<br><small>Sumás a tus empleados con un QR · todo cifrado 🔒</small></button>
+    <button class="sec ancho opcion-nube" id="btnSoloCelu">Usar solo en este celu<br><small>Privado: los datos no salen del celu</small></button>
+    <!-- Planes viejos con planilla: ya no se ofrece, pero los links ?l=… siguen andando. -->
+    <form id="formConectar" novalidate hidden>
       <label>Link del local<input name="link" autocomplete="off" placeholder="https://…"></label>
       <p class="error" id="conectarError" hidden>Ese link no parece correcto. Revisalo y probá de nuevo.</p>
       <button type="submit" class="pri ancho">Conectar</button>
     </form>
-    <p class="separador">o</p>
-    <button class="sec ancho" id="btnSoloCelu">Usar solo en este celu<br><small>Privado: sin planilla, los datos no salen del celu</small></button>
-    <button class="sec ancho opcion-nube" id="btnCrearNegocio">Crear mi negocio con equipo<br><small>Sumás a tus empleados con un QR · todo cifrado 🔒</small></button>
     <p style="text-align:center;margin:14px 0 0">
       <button class="link" id="btnEntrarNegocio">Ya tengo mi negocio: entrar</button><span id="sepEntrar"> ·</span>
       <button class="link" id="btnDemo">Solo quiero probar (demo)</button>
@@ -1736,7 +1736,7 @@
     $('#app').hidden = true; $('#conectar').hidden = false;
     $('#formConectar').reset(); $('#conectarError').hidden = true;
     // En la página de prueba solo se ofrece lo que no toca datos reales: la nube (nueva) y el demo.
-    ['#formConectar', '#conectar .separador', '#btnSoloCelu'].forEach(s => $(s).hidden = PRUEBA);
+    $('#btnSoloCelu').hidden = PRUEBA;
     // Tiky Equipo en la nube se ofrece en la app oficial recién cuando esté terminado (NUBE_LISTA).
     $('#btnCrearNegocio').hidden = !(PRUEBA || NUBE_LISTA);
     $('#btnEntrarNegocio').hidden = !(PRUEBA || NUBE_LISTA);
