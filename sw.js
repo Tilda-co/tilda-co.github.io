@@ -38,6 +38,8 @@ self.addEventListener('fetch', e => {
   // Cualquier apertura de la app (con o sin ?l=…) usa la misma página guardada.
   // Otras páginas (por ej. prueba.html) se guardan aparte, con su propio nombre.
   const esLaApp = /\/(index\.html)?$/.test(url.pathname);
+  // Las demás páginas (por ej. prueba.html) no se guardan: siempre se traen frescas de internet.
+  if (req.mode === 'navigate' && !esLaApp) return;
   const clave = req.mode === 'navigate' && esLaApp ? new Request('./index.html') : req;
 
   e.respondWith(caches.open(CACHE).then(async cache => {
