@@ -14,28 +14,39 @@
 <script>
   // Aplica el tema elegido antes de pintar, así no "parpadea" al abrir.
   try { var t = localStorage.getItem('tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}
+  // Y el color elegido (cada uno en su celu), así la entrada animada ya sale con ese color.
+  try { var c = localStorage.getItem('color'); if (/^(lila|azul|menta|coral|grafito)$/.test(c)) document.documentElement.dataset.color = c; } catch (e) {}
 </script>
 <style>
   :root {
     --bg: #faf6f4; --card: #ffffff; --ink: #2b2226; --muted: #7a6b70; --line: #eadfdb;
-    --accent: #b8487a; --accent-ink: #ffffff;
+    /* Color principal: cada paleta trae su tono para modo claro y para modo noche (ver "Paletas"). */
+    --a-claro: #b8487a; --a-noche: #e07aa8; --rgb-claro: 184, 72, 122; --rgb-noche: 224, 122, 168;
+    --intro1: #c95a8b; --intro2: #b8487a; --intro3: #9e3a67;
+    --accent: var(--a-claro); --accent-rgb: var(--rgb-claro); --accent-ink: #ffffff;
     --ok-bg: #e3f4e6; --ok: #1f7a3a; --wait-bg: #fff0de; --wait: #b45309;
     --danger: #b3261e; --radius: 14px;
   }
+  /* Paletas: Rosa Tiky (la de arriba), Lila, Azul, Menta, Coral y Grafito */
+  :root[data-color="lila"] { --a-claro: #7c4dbd; --a-noche: #b593ec; --rgb-claro: 124, 77, 189; --rgb-noche: 181, 147, 236; --intro1: #9066d2; --intro2: #7c4dbd; --intro3: #623a9f; }
+  :root[data-color="azul"] { --a-claro: #2c6bd1; --a-noche: #82b2ff; --rgb-claro: 44, 107, 209; --rgb-noche: 130, 178, 255; --intro1: #4683e2; --intro2: #2c6bd1; --intro3: #1f54ab; }
+  :root[data-color="menta"] { --a-claro: #1b8268; --a-noche: #5fd3b0; --rgb-claro: 27, 130, 104; --rgb-noche: 95, 211, 176; --intro1: #2c9a7e; --intro2: #1b8268; --intro3: #136953; }
+  :root[data-color="coral"] { --a-claro: #c9512f; --a-noche: #ff9a7e; --rgb-claro: 201, 81, 47; --rgb-noche: 255, 154, 126; --intro1: #dc6845; --intro2: #c9512f; --intro3: #a63f22; }
+  :root[data-color="grafito"] { --a-claro: #3d3a40; --a-noche: #cfc8d2; --rgb-claro: 61, 58, 64; --rgb-noche: 207, 200, 210; --intro1: #56525b; --intro2: #3d3a40; --intro3: #28262b; }
   :root { color-scheme: light; }
   /* Modo noche: automático (si el celu está en oscuro y no eligieron "claro") o elegido a mano */
   @media (prefers-color-scheme: dark) {
     :root:not([data-tema="claro"]) {
       color-scheme: dark;
       --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
-      --accent: #e07aa8; --accent-ink: #1b1719;
+      --accent: var(--a-noche); --accent-rgb: var(--rgb-noche); --accent-ink: #1b1719;
       --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
     }
   }
   :root[data-tema="oscuro"] {
     color-scheme: dark;
     --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
-    --accent: #e07aa8; --accent-ink: #1b1719;
+    --accent: var(--a-noche); --accent-rgb: var(--rgb-noche); --accent-ink: #1b1719;
     --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
   }
   .botones { display: flex; gap: 8px; flex: none; }
@@ -90,6 +101,31 @@
   .tilde-check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 15px; }
   .tilde-check input[type="checkbox"] { display: inline-block; width: 20px; height: 20px; margin: 0; padding: 0; }
   #dlgBloqueo { margin: auto; border-radius: 20px; max-width: min(400px, calc(100% - 32px)); }
+  .opcion-nube { margin-top: 10px; }
+  .opcion-nube small, #btnSoloCelu small { font-weight: 400; color: var(--muted); }
+  .celu.dos-botones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .codigo-grande { margin: 4px 0 14px; padding: 14px 10px; border-radius: 12px; background: var(--bg); border: 2px dashed var(--accent);
+    font: 700 19px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; word-break: break-all; }
+  #dlgCodigo .celu.dos-botones { margin: 0 0 14px; }
+  .colores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .colores label { position: relative; display: grid; justify-items: center; gap: 6px; margin: 0; padding: 10px 4px;
+    border: 2px solid var(--line); border-radius: 14px; color: var(--ink); cursor: pointer; transition: border-color .2s, transform .15s; }
+  .colores input { position: absolute; opacity: 0; pointer-events: none; }
+  .colores span { width: 34px; height: 34px; border-radius: 50%; background: var(--m); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .25); }
+  .colores small { font-size: 12px; }
+  .colores label:has(input:checked) { border-color: var(--accent); }
+  .colores input:checked + span { animation: pop .35s var(--rebote); }
+  .colores input:checked + span::after { content: "✓"; display: grid; place-items: center; height: 100%; color: #fff; font-weight: 800; }
+  .qr { display: grid; place-items: center; margin: 0 auto 12px; padding: 12px; width: 236px; height: 236px; background: #fff; border-radius: 16px; }
+  .qr img, .qr svg { width: 212px; height: 212px; image-rendering: pixelated; }
+  .miembro { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .miembro .quien-es { flex: 1; min-width: 0; }
+  .miembro .quien-es b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .miembro .quien-es small { color: var(--muted); }
+  .miembro.pendiente { border-color: var(--accent); }
+  .miembro button { flex: none; padding: 8px 10px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; }
+  .aviso .acciones-aviso { display: flex; gap: 8px; margin-top: 10px; }
+  .aviso .acciones-aviso button { flex: 1; padding: 10px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 700; }
   #dlgBloqueo::backdrop, #dlgBloqueo[open]::backdrop { background: var(--bg); animation: none; } /* tapa todo: no se ve nada detrás */
   .titulo-viejos { margin: 22px 0 2px; font-size: 15px; color: var(--wait); }
   .sub-viejos { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
@@ -150,7 +186,7 @@
   .fab { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
     max-width: 528px; margin: 0 auto; padding: 16px; border: 0; border-radius: 16px;
     background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 17px; font-weight: 700;
-    box-shadow: 0 6px 20px rgba(184, 72, 122, .35); }
+    box-shadow: 0 6px 20px rgba(var(--accent-rgb), .35); }
 
   .conectar { min-height: 100vh; display: flex; align-items: center; padding: 24px 16px; }
   .conectar .caja { width: 100%; max-width: 420px; margin: 0 auto; background: var(--card);
@@ -212,7 +248,7 @@
 
   /* Entrada: el logo de Tiky se dibuja y se va (~1,2 s). La app ya carga por detrás. */
   .intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
-    background: radial-gradient(circle at 50% 40%, #c95a8b, #b8487a 60%, #9e3a67);
+    background: radial-gradient(circle at 50% 40%, var(--intro1), var(--intro2) 60%, var(--intro3));
     animation: introSalir .4s var(--suave) .95s forwards; }
   .intro .logo { display: grid; justify-items: center; gap: 14px; animation: introLogo .4s var(--suave) .95s forwards; }
   .intro svg { width: 92px; height: 92px; overflow: visible; }
@@ -255,7 +291,7 @@
   /* Lista: las tarjetas entran en cascada; la recién cargada brilla; la que cambia "late". */
   @keyframes itemEntra { from { opacity: 0; transform: translateY(14px); } }
   @keyframes itemSale { to { opacity: 0; transform: translateX(48px); } }
-  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(184, 72, 122, .55); } 100% { box-shadow: 0 0 0 14px rgba(184, 72, 122, 0); } }
+  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), .55); } 100% { box-shadow: 0 0 0 14px rgba(var(--accent-rgb), 0); } }
   @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.04); } 100% { transform: scale(1); } }
   .entra { animation: itemEntra .42s var(--suave) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
   .item.resalta { animation: itemEntra .42s var(--suave) backwards, resalta .9s ease-out .3s; }
@@ -272,6 +308,23 @@
 
   /* Números de arriba: cuando cambian, la tarjetita late. */
   .stat.late { animation: pop .45s var(--rebote); }
+
+  /* Al cambiar de pestaña, la lista entra desde el costado hacia donde te moviste. */
+  @keyframes entraDer { from { opacity: 0; transform: translateX(36px); } }
+  @keyframes entraIzq { from { opacity: 0; transform: translateX(-36px); } }
+  #lista[data-dir="der"] .entra { animation-name: entraDer; }
+  #lista[data-dir="izq"] .entra { animation-name: entraIzq; }
+
+  /* Festejo al guardar: la tilde de Tiky se dibuja en el centro. */
+  .festejo { position: fixed; left: 50%; top: 42%; z-index: 60; display: grid; justify-items: center; gap: 8px;
+    transform: translate(-50%, -50%); pointer-events: none; animation: festejo 1.05s var(--suave) forwards; }
+  .festejo svg { width: 92px; height: 92px; filter: drop-shadow(0 10px 24px rgba(var(--accent-rgb), .45)); }
+  .festejo circle { fill: var(--accent); transform-origin: 50px 50px; animation: festejoCirculo .45s var(--rebote) both; }
+  .festejo path { fill: none; stroke: var(--accent-ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100; animation: introTilde .35s var(--suave) .15s forwards; }
+  .festejo b { background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 999px; font-size: 14px; }
+  @keyframes festejoCirculo { from { transform: scale(.3); opacity: 0; } }
+  @keyframes festejo { 0%, 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -58%) scale(.92); } }
 
   /* Botones: se "hunden" un poquito al tocarlos. */
   button { transition: transform .14s ease, background-color .25s, color .25s, border-color .25s, opacity .2s; }
@@ -318,7 +371,12 @@
     </form>
     <p class="separador">o</p>
     <button class="sec ancho" id="btnSoloCelu">Usar solo en este celu<br><small>Privado: sin planilla, los datos no salen del celu</small></button>
-    <p style="text-align:center;margin:14px 0 0"><button class="link" id="btnDemo">Solo quiero probar (demo)</button></p>
+    <button class="sec ancho opcion-nube" id="btnCrearNegocio">Crear mi negocio con equipo<br><small>Sumás a tus empleados con un QR · todo cifrado 🔒</small></button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button class="link" id="btnEntrarNegocio">Ya tengo mi negocio: entrar</button><span id="sepEntrar"> ·</span>
+      <button class="link" id="btnDemo">Solo quiero probar (demo)</button>
+    </p>
+    <p style="text-align:center;margin:10px 0 0;font-size:12px"><a href="privacidad.html" target="_blank" rel="noopener" style="color:var(--muted)">Privacidad</a></p>
   </div>
 </section>
 
@@ -333,7 +391,7 @@
           <p class="quien" id="quien" hidden></p>
         </div>
         <div class="botones">
-          <button class="icono" id="btnTema" aria-label="Cambiar entre modo claro y noche" title="Modo claro / noche">🌓</button>
+          <button class="icono" id="btnTema" aria-label="Apariencia: modo y color" title="Apariencia: modo y color">🎨</button>
           <button class="icono" id="btnActualizar" aria-label="Actualizar" title="Actualizar">↻</button>
         </div>
       </div>
@@ -353,10 +411,12 @@
 
   <div class="aviso nueva" id="avisoVersion" role="status" hidden></div>
   <div class="aviso" id="avisoLicencia" hidden></div>
+  <div class="aviso" id="avisoNube" hidden></div>
 
   <main class="wrap" id="lista"></main>
 
   <footer class="pie wrap">
+    <button class="sec excel" id="btnMiEquipo" hidden>👥 Mi equipo (sumar empleados)</button>
     <button class="sec excel" id="btnEquipo" hidden>👥 Equipo y sueldos</button>
     <button class="sec excel" id="btnExcel">⬇ Descargar Excel o PDF</button>
     <div class="celu" id="accionesCelu" hidden>
@@ -365,12 +425,16 @@
       <button class="sec" id="btnAjustes">⚙ Ajustes</button>
       <input type="file" id="archivoCopia" hidden>
     </div>
+    <div class="celu dos-botones" id="accionesNube" hidden>
+      <button class="sec" id="btnAjustesNube">⚙ Ajustes</button>
+      <button class="sec" id="btnVerCodigo">🔑 Código de recuperación</button>
+    </div>
     <p id="ultima"></p>
     <p id="infoLicencia" hidden></p>
     <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
     <button class="link" id="btnCambiar">Cambiar de local</button> ·
     <button class="link" id="btnSalir">Cerrar sesión</button>
-    <p class="version" id="version"></p>
+    <p class="version"><span id="version"></span> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
   </footer>
 
   <button class="fab" id="btnNueva">+ Agregar clienta</button>
@@ -442,6 +506,7 @@
     <p class="ayuda">Se guardan solo en este celu.</p>
     <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
     <p class="ayuda" id="notaNegocio" hidden>El nombre viene con tu código de activación.</p>
+    <label id="filaTuNombre" hidden>Tu nombre (aparece en "¿Quién atendió?")<input name="tuNombre" autocomplete="given-name" autocapitalize="words" placeholder="Ej: Caro"></label>
     <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
     <div class="dos">
       <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
@@ -458,6 +523,125 @@
       <button type="button" class="sec" id="btnAjustesCancelar">Cancelar</button>
       <button type="submit" class="pri">Guardar</button>
     </div>
+  </form>
+</dialog>
+
+<!-- Tiky Equipo (en la nube, cifrado): crear el negocio o entrar con la cuenta de la dueña -->
+<dialog id="dlgCuenta">
+  <form id="formCuenta" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2 id="cuentaTitulo">Crear mi negocio</h2>
+    <p class="ayuda" id="cuentaAyuda"></p>
+    <label id="filaCodigoAct">Código de activación<input name="codigoAct" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TKY-XXXX-XXXX"></label>
+    <label id="filaNegocio">Nombre del negocio<input name="negocio" autocomplete="organization" placeholder="Ej: Uñas Caro"></label>
+    <label>Tu mail<input name="mail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+    <label>Contraseña<input name="clave" type="password" autocomplete="current-password" placeholder="Mínimo 6 letras o números"></label>
+    <p class="error" id="cuentaError" hidden></p>
+    <p class="ayuda" id="notaPrivacidad" style="font-size:12px;margin:-4px 0 12px">Al crear tu negocio aceptás la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a>: tus datos van cifrados y nadie de Tiky los puede leer.</p>
+    <button type="submit" class="pri ancho" id="btnCuentaOk">Crear</button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button type="button" class="link" id="btnOlvideClave" hidden>Me olvidé la contraseña</button>
+      <button type="button" class="link cancelar" id="btnCuentaCancelar">Volver</button>
+    </p>
+  </form>
+</dialog>
+
+<!-- El código de recuperación: la llave de repuesto del negocio -->
+<dialog id="dlgCodigo">
+  <form id="formCodigo" novalidate>
+    <p class="marca">🔑 Tiky</p>
+    <h2 id="codigoTitulo">Tu código de recuperación</h2>
+    <div id="codigoMostrar">
+      <p class="ayuda">Es la <b>llave de tus datos</b>: todo se guarda cifrado con esta llave y <b>nadie más la tiene, ni Tiky</b>. La vas a necesitar si cambiás de celu. <b>Si la perdés y perdés el celu, tus datos no se pueden recuperar.</b></p>
+      <p class="codigo-grande" id="codigoTexto"></p>
+      <div class="celu dos-botones">
+        <button type="button" class="sec" id="btnCopiarCodigo">📋 Copiar</button>
+        <button type="button" class="sec" id="btnCompartirCodigo">💬 Mandármelo</button>
+      </div>
+      <label class="tilde-check" id="filaYaGuarde"><input type="checkbox" name="yaGuarde"> Ya lo guardé en un lugar seguro</label>
+    </div>
+    <div id="codigoPedir" hidden>
+      <p class="ayuda">Para ver tus datos en este celu, escribí tu <b>código de recuperación</b> (el que guardaste cuando creaste el negocio, tipo <b>ABCD-EFGH-…</b>). También lo podés ver en tu otro celu: abajo de todo, <b>🔑 Código de recuperación</b>.</p>
+      <label>Código de recuperación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    </div>
+    <p class="error" id="codigoError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnCodigoOk">Listo</button>
+  </form>
+</dialog>
+
+<!-- La dueña: ver, aceptar y dar de baja a su equipo; invitar con un QR -->
+<dialog id="dlgMiembros">
+  <form novalidate>
+    <h2>👥 Mi equipo</h2>
+    <div id="miembrosLista"></div>
+    <button type="button" class="pri ancho" id="btnSumarEmpleado">＋ Sumar empleado</button>
+    <div id="invitacion" hidden>
+      <p class="ayuda" style="margin:12px 0 10px">Que lo escanee con la <b>cámara de su celu</b>. Pone su nombre y después lo aceptás acá.</p>
+      <div class="qr" id="qr"></div>
+      <button type="button" class="sec ancho" id="btnMandarInvitacion">💬 Mandarle el link por WhatsApp</button>
+      <p class="ayuda" style="margin:10px 0 0;font-size:12px">El link lleva la llave de tu negocio: mandalo solo a tu empleado. Igual nadie entra sin que vos lo aceptes.</p>
+    </div>
+    <p class="error" id="miembrosError" hidden></p>
+    <button type="button" class="link cancelar" id="btnMiembrosCerrar">Cerrar</button>
+  </form>
+</dialog>
+
+<!-- Apariencia: modo y color (cada uno en su celu) -->
+<dialog id="dlgApariencia">
+  <form novalidate>
+    <h2>🎨 Apariencia</h2>
+    <fieldset>
+      <legend>Modo</legend>
+      <div class="chips" id="elegirTema">
+        <label class="chip"><input type="radio" name="tema" value="auto"><span>🌓 Automático</span></label>
+        <label class="chip"><input type="radio" name="tema" value="claro"><span>☀️ Claro</span></label>
+        <label class="chip"><input type="radio" name="tema" value="oscuro"><span>🌙 Noche</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Color</legend>
+      <div class="colores" id="elegirColor">
+        <label><input type="radio" name="color" value="rosa"><span style="--m:#b8487a"></span><small>Rosa Tiky</small></label>
+        <label><input type="radio" name="color" value="lila"><span style="--m:#7c4dbd"></span><small>Lila</small></label>
+        <label><input type="radio" name="color" value="azul"><span style="--m:#2c6bd1"></span><small>Azul</small></label>
+        <label><input type="radio" name="color" value="menta"><span style="--m:#1b8268"></span><small>Menta</small></label>
+        <label><input type="radio" name="color" value="coral"><span style="--m:#c9512f"></span><small>Coral</small></label>
+        <label><input type="radio" name="color" value="grafito"><span style="--m:#3d3a40"></span><small>Grafito</small></label>
+      </div>
+    </fieldset>
+    <p class="ayuda" style="margin:0 0 14px">Se guarda solo en este celu: cada persona del equipo puede elegir el suyo.</p>
+    <button type="button" class="pri ancho" id="btnAparienciaOk">Listo</button>
+  </form>
+</dialog>
+
+<!-- La dueña: cómo cobra cada empleado (se guarda cifrado; solo ella lo ve) -->
+<dialog id="dlgSueldo">
+  <form id="formSueldo" novalidate>
+    <h2 id="sueldoTitulo">Cómo cobra</h2>
+    <p class="ayuda">Completá lo que corresponda y dejá vacío lo que no se usa. Ej: solo <b>40</b> de comisión · o <b>300000</b> fijo + <b>10</b>% · o <b>5000</b> por cada venta. Solo vos lo ves.</p>
+    <label>Sueldo fijo por mes ($)<input name="fijo" inputmode="decimal" placeholder="0"></label>
+    <div class="dos">
+      <label>Comisión (% de lo cobrado)<input name="comision" inputmode="decimal" placeholder="0"></label>
+      <label>Por cada venta ($)<input name="porVenta" inputmode="decimal" placeholder="0"></label>
+    </div>
+    <p class="error" id="sueldoError" hidden></p>
+    <div class="acciones">
+      <button type="button" class="sec" id="btnSueldoCancelar">Cancelar</button>
+      <button type="submit" class="pri">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- El empleado: abrió el link o escaneó el QR -->
+<dialog id="dlgUnirse">
+  <form id="formUnirse" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2 id="unirseTitulo">Unirme al equipo</h2>
+    <p class="ayuda">Poné tu nombre. La dueña te va a aceptar y desde ahí cargás tus ventas en este celu. Vas a ver solo las tuyas.</p>
+    <label>Tu nombre<input name="nombre" autocomplete="given-name" autocapitalize="words" placeholder="Ej: Pedro"></label>
+    <p class="error" id="unirseError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnUnirseOk">Unirme</button>
+    <button type="button" class="link cancelar" id="btnUnirseCancelar">Ahora no</button>
   </form>
 </dialog>
 
@@ -485,7 +669,7 @@
       <label class="chip"><input type="radio" name="periodoEquipo" value="pasado"><span id="lblEquipoPasado">Mes pasado</span></label>
     </div>
     <div id="equipoTabla"></div>
-    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian en la hoja <b>Equipo</b> de la planilla. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
+    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian <span id="dondeSueldos">en la hoja <b>Equipo</b> de la planilla</span>. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
     <button type="button" class="sec ancho" id="btnEquipoCerrar">Cerrar</button>
   </form>
 </dialog>
@@ -521,6 +705,18 @@
 
   /* ---------- Movimiento ---------- */
   const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Vibración cortita (en los celus que la tienen, sobre todo Android): se siente "app".
+  const vibrar = (ms = 12) => { try { if (navigator.vibrate && !sinMovimiento()) navigator.vibrate(ms); } catch (e) {} };
+  // Festejo al guardar: la tilde de Tiky se dibuja en el centro y se va.
+  function festejar(texto) {
+    if (sinMovimiento()) return;
+    const f = document.createElement('div');
+    f.className = 'festejo';
+    f.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><path pathLength="100" d="M29 52 L44 67 L72 37"/></svg>'
+      + (texto ? `<b>${esc(texto)}</b>` : '');
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 1100);
+  }
 
   // La animación de entrada se saca sola. Después, la app ya no espera al logo.
   setTimeout(() => { const i = $('#intro'); if (i) i.remove(); document.body.classList.remove('con-intro'); }, 1500);
@@ -551,9 +747,9 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.9';
+  const VERSION = '5.0';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = 'Tildá ahora se llama Tiky: es la misma app, con todos tus datos. Y si la usás solo en este celu, ahora podés ponerle un PIN para abrirla, desde ⚙ Ajustes.';
+  const NOVEDADES = '¡Tiky 5.0! Elegí tu color y el modo noche tocando 🎨 arriba. Animaciones nuevas al guardar y al cambiar de pestaña. Y nuevo plan Tiky Equipo: cada empleado carga desde su celu, todo cifrado y en vivo.';
 
   // Link /exec de tu planilla "Licencias Tiky". Vacío = "Tiky Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -572,6 +768,7 @@
     necesitaPin: false, // la planilla pidió PIN y todavía no lo pusieron
     ultimaCopia: 0,     // modo "solo en este celu": cuándo se guardó la última copia de seguridad
     licencia: null,     // modo "solo en este celu": { codigo, negocio, vence, estado, motivo, verificada }
+    nube: null,         // Tiky Equipo en la nube: { uid, mail, codigo (llave del negocio), marcas }
     estado: '', errorMsg: '',
     filtro: 'hoy', q: '', editId: null,
   };
@@ -607,6 +804,7 @@
     S.necesitaPin = LS.get(clave('necesitaPin'), false);
     S.ultimaCopia = LS.get(clave('ultimaCopia'), 0);
     S.licencia = LS.get(clave('licencia'), null);
+    S.nube = LS.get(clave('nube'), null);
     recalcular();
   }
   function guardarEnCelu() {
@@ -615,6 +813,7 @@
     LS.set(clave('outbox'), S.outbox); LS.set(clave('ultimaSync'), S.ultimaSync);
     LS.set(clave('necesitaPin'), S.necesitaPin); LS.set(clave('ultimaCopia'), S.ultimaCopia);
     LS.set(clave('licencia'), S.licencia);
+    if (S.local === 'nube') LS.set(clave('nube'), S.nube);
   }
 
   // Aplica un cambio a una lista de registros (se usa en el celu y en el demo).
@@ -635,6 +834,7 @@
      ========================================================= */
   async function pedirAPlanilla(accion, args) {
     if (S.local === 'demo') return demo(accion, args);
+    if (S.local === 'nube') return sincronizarNube(args[0] || []);
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 25000);
     let res;
@@ -683,6 +883,398 @@
     }, 400));
   }
 
+  /* =========================================================
+     Tiky Equipo en la nube (Firebase), con CIFRADO DE PUNTA A PUNTA
+     - Todo lo del negocio se cifra EN EL CELU (AES-GCM) con la llave del negocio, que sale del
+       "código de recuperación". En el servidor solo queda texto ilegible: ni Tiky lo puede leer.
+     - Cada negocio se identifica con la cuenta (uid) de su dueña. Permisos: firebase/firestore.rules.
+     - Funciona igual que con la planilla: el celu guarda todo y los cambios pendientes, y al
+       sincronizar sube lo que cambió y baja solo lo nuevo de los demás celus.
+     ========================================================= */
+  // Datos públicos del proyecto (no son secretos: lo que protege es el cifrado y las reglas).
+  const FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyAWEiuvY-gFHbBU43ONGfPplEF9rvgf1fg',
+    authDomain: 'tiky-4f5bc.firebaseapp.com',
+    projectId: 'tiky-4f5bc',
+    storageBucket: 'tiky-4f5bc.firebasestorage.app',
+    messagingSenderId: '866183210373',
+    appId: '1:866183210373:web:62fbad236fc4e7ca4f50ec',
+  };
+  const FIREBASE_VERSION = '10.14.1';
+  const NUBE_LISTA = true; // true cuando Tiky Equipo en la nube esté terminado y probado (se muestra en la app oficial)
+  const esNube = () => S.local === 'nube';
+  const errorRed = m => Object.assign(new Error(m || (navigator.onLine ? 'No se pudo conectar' : 'Sin conexión')), { red: true });
+
+  // Firebase se descarga recién cuando hace falta (Tiky Solo y el demo no lo cargan nunca).
+  let fb = null;
+  async function cargarFirebase() {
+    if (fb) return fb;
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/`;
+    let m;
+    try { m = await Promise.all(['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(f => import(base + f))); }
+    catch (e) { throw errorRed(); }
+    const [A, U, F] = m;
+    const app = A.initializeApp(FIREBASE_CONFIG);
+    fb = { U, F, auth: U.getAuth(app), db: F.getFirestore(app) };
+    fb.auth.languageCode = 'es'; // el mail de "olvidé mi contraseña" llega en castellano
+    return fb;
+  }
+  // Si Firebase no contesta (internet que va y viene), no se queda colgado: se reintenta después.
+  const conTiempo = (p, ms = 20000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(errorRed('No se pudo conectar')), ms))]);
+  function errorNube(e) {
+    if (e && (e.red || e.sesion || e.llave)) return e;
+    const c = (e && e.code) || '';
+    if (/unavailable|deadline|network/.test(c)) return errorRed();
+    if (/unauthenticated/.test(c)) return Object.assign(new Error('Tenés que volver a entrar'), { sesion: true });
+    if (/permission-denied/.test(c)) return new Error('Tiky no te dejó hacer eso (¿te dieron de baja?)');
+    return new Error('Error de Tiky: ' + (c || (e && e.message) || 'desconocido'));
+  }
+  function msgCuenta(e) {
+    const c = (e && e.code) || '';
+    return {
+      'auth/email-already-in-use': 'Ese mail ya tiene una cuenta. Tocá "Ya tengo mi negocio: entrar".',
+      'auth/invalid-email': 'Ese mail no es válido.',
+      'auth/missing-email': 'Poné tu mail.',
+      'auth/weak-password': 'La contraseña tiene que tener al menos 6 letras o números.',
+      'auth/invalid-credential': 'Mail o contraseña incorrectos.',
+      'auth/wrong-password': 'Mail o contraseña incorrectos.',
+      'auth/user-not-found': 'No hay ninguna cuenta con ese mail.',
+      'auth/too-many-requests': 'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
+      'auth/network-request-failed': 'Sin conexión: para esto necesitás internet.',
+    }[c] || (e && e.red ? e.message : 'No se pudo: ' + (c || (e && e.message) || 'error desconocido'));
+  }
+
+  /* ---------- La llave del negocio ----------
+     Código de recuperación: 20 letras/números al azar (100 bits) → llave AES-256 (HKDF).
+     Sin letras que se confundan (no hay 0/O ni 1/I). */
+  const ALFABETO_LLAVE = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function nuevoCodigoLlave() {
+    const b = crypto.getRandomValues(new Uint8Array(20));
+    return [...b].map(x => ALFABETO_LLAVE[x & 31]).join('').match(/.{4}/g).join('-');
+  }
+  const limpiarCodigoLlave = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const codigoLlaveValido = c => new RegExp(`^[${ALFABETO_LLAVE}]{20}$`).test(limpiarCodigoLlave(c));
+  const lindoCodigoLlave = c => limpiarCodigoLlave(c).match(/.{1,4}/g).join('-');
+  async function llaveDesdeCodigo(codigo) {
+    const enc = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', enc.encode(limpiarCodigoLlave(codigo)), 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('tiky-equipo-v1'), info: enc.encode('datos') },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  const aB64 = b => { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+  const deB64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  async function cifrar(llave, obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify(obj))));
+    const todo = new Uint8Array(12 + ct.length); todo.set(iv); todo.set(ct, 12);
+    return aB64(todo);
+  }
+  async function descifrar(llave, txt) {
+    const b = deB64(txt);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, llave, b.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  let llaveNube = null, llaveNubeDe = '';
+  async function llaveActual() {
+    if (!llaveNube || llaveNubeDe !== S.nube.codigo) { llaveNube = await llaveDesdeCodigo(S.nube.codigo); llaveNubeDe = S.nube.codigo; }
+    return llaveNube;
+  }
+  // ¿Este código abre este negocio? (se prueba con un dato de control guardado al crearlo)
+  async function codigoAbre(codigo, verificador) {
+    try { const v = await descifrar(await llaveDesdeCodigo(codigo), verificador); return !!(v && v.tiky); }
+    catch (e) { return false; }
+  }
+
+  /* ---------- Cuenta de la dueña ---------- */
+  async function crearNegocioNube(nombre, mail, clave, codigoAct) {
+    const { U, F, auth, db } = await cargarFirebase();
+    let cred;
+    try { cred = await conTiempo(U.createUserWithEmailAndPassword(auth, mail, clave)); }
+    catch (e) { throw new Error(msgCuenta(e)); }
+    const n = cred.user.uid, codigo = nuevoCodigoLlave(), k = await llaveDesdeCodigo(codigo);
+    // El código de activación queda atado AL NEGOCIO (no a un celu): sirve para todos los celus de la dueña.
+    let licencia = null;
+    if (codigoAct) {
+      try {
+        const d = await pedirLicencia('activar', codigoAct, 'neg-' + n);
+        licencia = { codigo: codigoAct, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
+        nombre = d.negocio || nombre || 'Mi negocio';
+      } catch (e) {
+        try { await U.deleteUser(cred.user); } catch (er) {} // no queda una cuenta a medias
+        throw new Error(e.red ? 'No hay conexión. Para crear el negocio necesitás internet.' : e.message);
+      }
+    }
+    const ahora = F.serverTimestamp();
+    const config = { negocio: nombre, medios: MEDIOS_DEF, moneda: '$', persona: 'Clienta' };
+    try {
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n), Object.assign({ nombre: await cifrar(k, nombre), verificador: await cifrar(k, { tiky: 1 }), creado: ahora },
+        codigoAct ? { licencia: await cifrar(k, codigoAct) } : {})));
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'miembros', n), { rol: 'dueno', estado: 'activo', nombre: await cifrar(k, 'Dueño/a'), creado: ahora }));
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, config), actualizado: ahora, borrado: false }));
+    } catch (e) { throw errorNube(e); }
+    // Mail de "Confirmá tu correo" (así sabemos que el mail es real y sirve para recuperar la contraseña).
+    try { await conTiempo(U.sendEmailVerification(cred.user), 10000); } catch (e) {}
+    return { nube: { uid: n, mail, codigo, marcas: {}, verificado: false }, config, licencia };
+  }
+  async function entrarNube(mail, clave) {
+    const { U, F, auth, db } = await cargarFirebase();
+    let cred;
+    try { cred = await conTiempo(U.signInWithEmailAndPassword(auth, mail, clave)); }
+    catch (e) { throw new Error(msgCuenta(e)); }
+    const n = cred.user.uid;
+    let neg;
+    try { neg = await conTiempo(F.getDoc(F.doc(db, 'negocios', n))); } catch (e) { throw errorNube(e); }
+    if (!neg.exists()) { await U.signOut(auth); throw new Error('Esa cuenta no tiene un negocio creado. Tocá "Crear mi negocio con equipo".'); }
+    return { uid: n, mail, verificador: neg.data().verificador };
+  }
+  async function verificadorNube() {
+    const { F, db } = await cargarFirebase();
+    try { return (await conTiempo(F.getDoc(F.doc(db, 'negocios', negocioNube())))).data().verificador; } catch (e) { throw errorNube(e); }
+  }
+  // El negocio: para la dueña es su propia cuenta; para un empleado, el del link con el que se unió.
+  const negocioNube = () => S.nube && (S.nube.negocio || S.nube.uid);
+  const soyDuenaNube = () => esNube() && !!S.nube && negocioNube() === S.nube.uid;
+
+  /* ---------- Equipo: invitar y unirse ----------
+     El link de invitación lleva el negocio (?n=…) y, después del #, la llave y el nombre del negocio.
+     Lo que va después del # nunca viaja a ningún servidor: queda solo entre los dos celus. */
+  function linkInvitacion() {
+    const base = location.origin + location.pathname;
+    return `${base}?l=nube&n=${encodeURIComponent(negocioNube())}#k=${limpiarCodigoLlave(S.nube.codigo)}&nom=${encodeURIComponent(S.config.negocio || '')}`;
+  }
+  function leerInvitacion() {
+    const n = new URLSearchParams(location.search).get('n');
+    const h = new URLSearchParams(location.hash.slice(1));
+    const k = h.get('k');
+    if (!n || !k || !/^[\w-]{6,128}$/.test(n) || !codigoLlaveValido(k)) return null;
+    // Se saca la llave de la barra de direcciones (y del historial) apenas se lee.
+    try { history.replaceState(null, '', location.pathname + '?l=nube'); } catch (e) {}
+    return { negocio: n, codigo: lindoCodigoLlave(k), nombre: (h.get('nom') || '').slice(0, 100) };
+  }
+  async function unirseNube(inv, nombre) {
+    const { U, F, auth, db } = await cargarFirebase();
+    await usuarioNube();
+    let u = auth.currentUser;
+    if (u && u.uid === inv.negocio) throw new Error('Este celu es el de la dueña de este negocio: no hace falta unirse.');
+    if (u && !u.isAnonymous) await U.signOut(auth); // tenía abierta la cuenta de otro negocio
+    if (!auth.currentUser) {
+      try { u = (await conTiempo(U.signInAnonymously(auth))).user; } catch (e) { throw new Error(msgCuenta(e)); }
+    } else u = auth.currentUser;
+    const k = await llaveDesdeCodigo(inv.codigo);
+    const ref = F.doc(db, 'negocios', inv.negocio, 'miembros', u.uid);
+    let estado = 'pendiente';
+    try {
+      const ya = await conTiempo(F.getDoc(ref));
+      if (ya.exists()) estado = ya.data().estado; // ya había pedido unirse desde este celu
+      else await conTiempo(F.setDoc(ref, { rol: 'empleado', estado: 'pendiente', nombre: await cifrar(k, nombre), creado: F.serverTimestamp() }));
+    } catch (e) { throw errorNube(e); }
+    return { uid: u.uid, negocio: inv.negocio, codigo: inv.codigo, rol: 'empleado', estado, nombre, marcas: {} };
+  }
+  // La dueña activó (o cambió) el código: queda guardado cifrado en el negocio, para todos sus celus.
+  async function guardarLicenciaNube(codigoAct) {
+    const { F, db } = await cargarFirebase();
+    try { await conTiempo(F.updateDoc(F.doc(db, 'negocios', negocioNube()), { licencia: await cifrar(await llaveActual(), codigoAct) })); }
+    catch (e) { throw errorNube(e); }
+  }
+  // La dueña acepta, da de baja o rechaza.
+  async function cambiarMiembro(uid, estado) {
+    const { F, db } = await cargarFirebase();
+    const ref = F.doc(db, 'negocios', negocioNube(), 'miembros', uid);
+    try { await conTiempo(estado === 'rechazar' ? F.deleteDoc(ref) : F.updateDoc(ref, { estado })); } catch (e) { throw errorNube(e); }
+  }
+  async function usuarioNube() {
+    const { auth } = await cargarFirebase();
+    if (auth.authStateReady) await conTiempo(auth.authStateReady(), 10000).catch(() => {});
+    return auth.currentUser;
+  }
+
+  /* ---------- Sincronizar ---------- */
+  // Lo que se guarda de cada venta (cifrado). "id" va aparte, como nombre del documento.
+  const paraSubir = r => ({ nombre: r.nombre, apellido: r.apellido, fecha: r.fecha, monto: r.monto, medio: r.medio,
+    comprobante: !!r.comprobante, creado: r.creado, atendio: r.atendio });
+  async function sincronizarNube(ops) {
+    if (!S.nube || !S.nube.uid) throw Object.assign(new Error('Tenés que entrar'), { sesion: true });
+    if (!S.nube.codigo) throw Object.assign(new Error('Falta el código de recuperación'), { llave: true });
+    if (!navigator.onLine) throw errorRed('Sin conexión');
+    const { F, db } = await cargarFirebase();
+    const u = await usuarioNube();
+    if (!u || u.uid !== S.nube.uid) throw Object.assign(new Error('Tenés que volver a entrar'), { sesion: true });
+    const k = await llaveActual(), n = negocioNube(), yo = u.uid, soyDuena = yo === n;
+    const ventas = (m, ...id) => ['negocios', n, 'miembros', m, 'ventas', ...id];
+    const ahora = () => F.serverTimestamp();
+    const errores = [];
+    try {
+      // 0) Empleado: ¿ya lo aceptaron? (mientras tanto no sube ni baja nada)
+      if (!soyDuena) {
+        const m = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'miembros', yo)));
+        S.nube.estado = m.exists() ? m.data().estado : 'baja';
+        if (S.nube.estado !== 'activo') {
+          // Dado de baja: se borra lo que tenía guardado en su celu (lo que cargó queda para la dueña).
+          if (S.nube.estado === 'baja') { S.nube.marcas = {}; S.outbox = []; }
+          return { config: Object.assign({}, S.config, { rol: 'empleado', yo: S.nube.nombre, equipo: [] }),
+            registros: S.nube.estado === 'baja' ? [] : S.base, errores };
+        }
+      } else if (!S.nube.verificado && u.reload) {
+        // La dueña: ¿ya confirmó su mail?
+        try { await conTiempo(u.reload(), 8000); } catch (e) {}
+        S.nube.verificado = !!(fb.auth.currentUser || u).emailVerified;
+      }
+
+      // Licencia del negocio: el código está guardado (cifrado) en el negocio. Así un empleado, o la dueña
+      // en un celu nuevo, sabe qué código chequear sin tener que escribirlo.
+      if (LICENCIAS && !S.licencia) {
+        const neg = await conTiempo(F.getDoc(F.doc(db, 'negocios', n)));
+        const cod = neg.exists() && neg.data().licencia;
+        if (cod) {
+          try { S.licencia = { codigo: await descifrar(k, cod), negocio: '', vence: '', estado: 'activo', motivo: '', verificada: 0 }; } catch (e) {}
+        }
+      }
+
+      // 1) Ajustes del negocio y (la dueña) quiénes son del equipo.
+      let config = S.config;
+      const c = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'config', 'general')));
+      if (c.exists() && c.data().datos) config = Object.assign({}, CONFIG_DEF, await descifrar(k, c.data().datos));
+      if (soyDuena && ops.some(op => op.t === 'config')) { // la dueña cambió los ajustes: se suben (cifrados)
+        const nueva = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona, dueno: S.config.dueno || '' };
+        await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, nueva), actualizado: ahora(), borrado: false }));
+        config = Object.assign({}, CONFIG_DEF, nueva);
+      }
+      let miembros = [{ uid: yo, rol: soyDuena ? 'dueno' : 'empleado', estado: 'activo', nombre: S.nube.nombre || '' }];
+      if (soyDuena) {
+        miembros = [];
+        for (const d of (await conTiempo(F.getDocs(F.collection(db, 'negocios', n, 'miembros')))).docs) {
+          const v = d.data();
+          let nombre = '';
+          try { nombre = String(await descifrar(k, v.nombre)).slice(0, 60); } catch (e) { nombre = '(nombre ilegible)'; }
+          miembros.push({ uid: d.id, rol: v.rol, estado: v.estado, nombre });
+        }
+        S.nube.miembros = miembros;
+        // Sueldos y comisiones (cifrados, solo la dueña): si los cambió en este celu se suben; si no, se bajan.
+        const refSueldos = F.doc(db, 'negocios', n, 'privado', 'ajustes');
+        if (ops.some(op => op.t === 'sueldos')) {
+          await conTiempo(F.setDoc(refSueldos, { datos: await cifrar(k, { sueldos: S.nube.sueldos || {} }), actualizado: ahora(), borrado: false }));
+        } else {
+          const p = await conTiempo(F.getDoc(refSueldos));
+          if (p.exists() && p.data().datos) S.nube.sueldos = (await descifrar(k, p.data().datos)).sueldos || {};
+        }
+      }
+      const nombreDuena = String(config.dueno || '').trim() || 'Dueño/a';
+      const nombreDe = uid => uid === n ? nombreDuena : ((miembros.find(m => m.uid === uid) || {}).nombre || 'Sin nombre');
+      // ¿En la carpeta de quién va cada venta? El empleado, siempre en la suya. La dueña, en la de quien atendió.
+      const carpetaDe = r => {
+        if (!soyDuena) return yo;
+        const a = claveNombre(r.atendio);
+        if (!a || a === claveNombre(nombreDuena)) return n;
+        const m = miembros.find(x => x.rol === 'empleado' && x.estado !== 'pendiente' && claveNombre(x.nombre) === a);
+        return m ? m.uid : (r._m || n);
+      };
+
+      // 2) Subir. De cada registro tocado se sube cómo quedó: reenviar no duplica nada.
+      const tocados = new Set();
+      ops.forEach(op => { if (op.t === 'guardar') tocados.add(op.r.id); else if (op.id) tocados.add(op.id); });
+      for (const id of tocados) {
+        const r = S.regs.find(x => x.id === id), antes = S.base.find(x => x.id === id);
+        const dondeEstaba = antes ? (antes._m || n) : null;
+        const destino = r ? carpetaDe(r) : (dondeEstaba || yo);
+        await conTiempo(F.setDoc(F.doc(db, ...ventas(destino, id)), r
+          ? { datos: await cifrar(k, paraSubir(r)), actualizado: ahora(), borrado: false }
+          : { datos: null, actualizado: ahora(), borrado: true })); // borrado: queda la marca, así los otros celus se enteran
+        // Si la dueña le cambió "quién atendió", se saca de la carpeta anterior.
+        if (r && dondeEstaba && dondeEstaba !== destino) {
+          await conTiempo(F.setDoc(F.doc(db, ...ventas(dondeEstaba, id)), { datos: null, actualizado: ahora(), borrado: true }));
+        }
+      }
+
+      // 3) Bajar solo lo que cambió desde la última vez (la dueña: de todo el equipo; el empleado: lo suyo).
+      const mapa = new Map(S.base.map(r => [r.id, r]));
+      const marcas = Object.assign({}, S.nube.marcas);
+      for (const m of miembros.filter(x => x.estado !== 'pendiente')) {
+        const q = F.query(F.collection(db, ...ventas(m.uid)), F.where('actualizado', '>=', F.Timestamp.fromMillis(marcas[m.uid] || 0)), F.orderBy('actualizado'));
+        for (const d of (await conTiempo(F.getDocs(q))).docs) {
+          const v = d.data();
+          if (v.actualizado) marcas[m.uid] = Math.max(marcas[m.uid] || 0, v.actualizado.toMillis());
+          if (v.borrado || !v.datos) {
+            const e = mapa.get(d.id);
+            if (e && (e._m || n) === m.uid) mapa.delete(d.id); // (si se pasó a otra persona, no se borra la nueva)
+            continue;
+          }
+          try { mapa.set(d.id, Object.assign(await descifrar(k, v.datos), { id: d.id, _m: m.uid, atendio: nombreDe(m.uid) })); }
+          catch (e) { errores.push('Hay un registro que no se pudo abrir (¿otro código de recuperación?)'); }
+        }
+      }
+      S.nube.marcas = marcas;
+      // Los nombres al día (por si alguien cambió su nombre o la dueña puso el suyo en Ajustes).
+      if (soyDuena) for (const r of mapa.values()) { r._m = r._m || n; r.atendio = nombreDe(r._m); }
+      const equipo = soyDuena ? equipoNube() : [];
+      return {
+        config: Object.assign({}, config, { rol: soyDuena ? 'dueno' : 'empleado', yo: soyDuena ? nombreDuena : S.nube.nombre, equipo }),
+        registros: [...mapa.values()], errores,
+      };
+    } catch (e) { throw errorNube(e); }
+  }
+
+  /* ---------- En vivo ----------
+     Mientras la app está en pantalla, Firebase le AVISA al celu cuando hay una venta nueva o cambia algo
+     (no se pregunta cada tantos segundos: si no pasa nada, no gasta nada). Al salir de la app se apaga. */
+  let escuchas = [], firmaEscucha = '';
+  function dejarDeEscuchar() {
+    escuchas.forEach(f => { try { f(); } catch (e) {} });
+    escuchas = []; firmaEscucha = '';
+  }
+  function nombreDeNube(m) {
+    const n = negocioNube();
+    if (m === n) return String(S.config.yo || '').trim() || 'Dueño/a';
+    return ((S.nube.miembros || []).find(x => x.uid === m) || {}).nombre || 'Sin nombre';
+  }
+  // Llegó algo nuevo de las ventas de "m": se descifra y se suma a lo que se ve, sin otra consulta.
+  async function alCambiarVentas(m, snap) {
+    if (!esNube() || !S.nube) return;
+    const n = negocioNube(), soyDuena = S.nube.uid === n, k = await llaveActual();
+    let hubo = false;
+    for (const ch of snap.docChanges()) {
+      const d = ch.doc;
+      if (ch.type === 'removed' || (d.metadata && d.metadata.hasPendingWrites)) continue; // lo propio, recién mandado: llega confirmado después
+      const v = d.data();
+      if (v.actualizado) S.nube.marcas[m] = Math.max(S.nube.marcas[m] || 0, v.actualizado.toMillis());
+      const i = S.base.findIndex(x => x.id === d.id);
+      if (v.borrado || !v.datos) {
+        if (i >= 0 && (S.base[i]._m || n) === m) { S.base.splice(i, 1); hubo = true; }
+        continue;
+      }
+      try {
+        const r = Object.assign(await descifrar(k, v.datos), { id: d.id, _m: m });
+        if (soyDuena) r.atendio = nombreDeNube(m);
+        if (i >= 0) S.base[i] = r; else S.base.push(r);
+        hubo = true;
+      } catch (e) {}
+    }
+    if (hubo) { recalcular(); guardarEnCelu(); render(); pintarEstado(); }
+  }
+  // La primera respuesta de cada escucha es "cómo está ahora": esa se saltea (ya se sincronizó).
+  const alCambiar = fn => { let primera = true; return () => { if (primera) { primera = false; return; } fn(); }; };
+  async function escucharNube() {
+    if (!esNube() || !S.nube || !fb || !fb.F.onSnapshot || document.visibilityState !== 'visible' || !navigator.onLine) return;
+    const n = negocioNube(), yo = S.nube.uid, soyDuena = yo === n, activo = soyDuena || S.nube.estado === 'activo';
+    const de = soyDuena ? (S.nube.miembros || []).filter(m => m.estado !== 'pendiente').map(m => m.uid) : activo ? [yo] : [];
+    const firma = [n, yo, S.nube.estado, ...de].join('|');
+    if (firma === firmaEscucha) return; // ya está escuchando lo mismo
+    dejarDeEscuchar(); firmaEscucha = firma;
+    const { F, db } = fb, sinError = () => {};
+    for (const m of de) {
+      const q = F.query(F.collection(db, 'negocios', n, 'miembros', m, 'ventas'),
+        F.where('actualizado', '>=', F.Timestamp.fromMillis(S.nube.marcas[m] || 0)), F.orderBy('actualizado'));
+      escuchas.push(F.onSnapshot(q, snap => alCambiarVentas(m, snap), sinError));
+    }
+    // Cosas que pasan poco (alguien pide unirse, lo aceptan o lo dan de baja, cambian los ajustes):
+    // ahí se hace una sincronización completa.
+    if (soyDuena) escuchas.push(F.onSnapshot(F.collection(db, 'negocios', n, 'miembros'), alCambiar(() => sincronizar()), sinError));
+    if (soyDuena) escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'privado', 'ajustes'), alCambiar(() => sincronizar()), sinError));
+    else escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'miembros', yo), alCambiar(() => sincronizar()), sinError));
+    if (activo) escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'config', 'general'), alCambiar(() => sincronizar()), sinError));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') dejarDeEscuchar(); });
+  window.addEventListener('offline', dejarDeEscuchar);
+
   // Sube los cambios pendientes y trae lo último de la planilla.
   let enCurso = null, repetir = false;
   async function sincronizar() {
@@ -705,9 +1297,17 @@
         S.necesitaPin = false; S.estado = 'ok'; S.errorMsg = '';
         recalcular(); guardarEnCelu(); render();
         if (d.errores && d.errores.length) toast('Algunos cambios no se guardaron: ' + d.errores.join(' · '), true);
+        if (esNube()) {
+          escucharNube(); // desde acá, lo nuevo llega solo
+          // Licencia del negocio: se chequea igual que en Tiky Solo. Un negocio sin código (creado antes) lo pide.
+          if (LICENCIAS && !S.licencia && soyDuenaNube()) pedirActivacion();
+          else verificarLicencia();
+        }
       } catch (e) {
         if (S.local !== local) return;
         if (e.pin) { S.necesitaPin = true; S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
+        else if (e.sesion) { S.estado = 'error'; S.errorMsg = 'Tenés que volver a entrar'; abrirCuenta('entrar', S.nube && S.nube.mail); }
+        else if (e.llave) { S.estado = 'error'; S.errorMsg = 'Falta el código de recuperación'; pedirCodigoLlave(); }
         else if (e.red) { S.estado = 'offline'; S.errorMsg = e.message; }
         else { S.estado = 'error'; S.errorMsg = e.message; }
       }
@@ -776,6 +1376,7 @@
     txt = String(txt || '').trim();
     if (txt === 'demo' || /[?&]l=demo\b/.test(txt)) return 'demo';
     if (txt === 'celu' || /[?&]l=celu\b/.test(txt)) return 'celu';
+    if (txt === 'nube' || /[?&]l=nube\b/.test(txt)) return 'nube';
     const m = txt.match(/[?&]l=([\w-]{20,})/) || txt.match(/\/s\/([\w-]{20,})\/exec/) || txt.match(/^([\w-]{20,})$/);
     return m ? m[1] : null;
   }
@@ -808,15 +1409,16 @@
     if (S.estado === 'subiendo') { txt = n ? `Subiendo ${n} cambio${n > 1 ? 's' : ''}…` : 'Actualizando…'; cls = 'sync'; }
     else if (S.estado === 'offline') { txt = S.errorMsg + (n ? sinSubir : ' · usando lo guardado'); cls = 'off'; }
     else if (S.estado === 'error') { txt = S.errorMsg + sinSubir; cls = 'off'; }
-    else if (S.estado === 'ok') { txt = n ? `${n} sin subir` : 'Todo guardado en la planilla'; cls = n ? 'off' : 'ok'; }
+    else if (S.estado === 'ok') { txt = n ? `${n} sin subir` : esNube() ? 'Todo guardado y cifrado 🔒' : 'Todo guardado en la planilla'; cls = n ? 'off' : 'ok'; }
     else { txt = n ? `${n} sin subir` : ''; cls = n ? 'off' : ''; }
     const el = $('#estado'); el.textContent = txt; el.className = 'estado ' + cls; el.hidden = !txt;
     $('#btnActualizar').classList.toggle('girando', S.estado === 'subiendo');
+    const donde = esNube() ? 'Tiky' : 'la planilla';
     if (S.ultimaSync) {
       const d = new Date(S.ultimaSync);
       const dia = isoDe(d) === hoyISO() ? 'hoy' : fmtFecha(isoDe(d));
-      $('#ultima').textContent = `Última actualización con la planilla: ${dia} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    } else $('#ultima').textContent = 'Todavía no se conectó con la planilla.';
+      $('#ultima').textContent = `Última actualización con ${donde}: ${dia} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } else $('#ultima').textContent = `Todavía no se conectó con ${donde}.`;
   }
 
   // Pinta la pantalla y después le pone el movimiento (lo nuevo entra, lo que cambió late).
@@ -865,22 +1467,26 @@
     const negocio = S.config.negocio || (soloCelu() ? 'Mi negocio' : 'Conectando…');
     $('#negocio').textContent = negocio;
     $('#accionesCelu').hidden = !soloCelu();
-    $('#lnkCompartir').hidden = soloCelu() || PRUEBA;
+    $('#accionesNube').hidden = !soyDuenaNube(); // ajustes y código: solo la dueña
+    $('#lnkCompartir').hidden = soloCelu() || esNube() || PRUEBA;
     $('#btnActualizar').hidden = soloCelu();
     $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
     // Equipo: quién está usando este celu. El empleado/a no ve sueldos ni descarga lo de otros.
     const quien = esEmpleado() ? `👤 ${S.config.yo} · ves solo tus ventas` : hayEquipo() ? `👤 ${duenoNombre()} · ves todo el local` : '';
     $('#quien').textContent = quien; $('#quien').hidden = !quien;
     $('#btnEquipo').hidden = !hayEquipo();
+    $('#btnMiEquipo').hidden = !soyDuenaNube();
     $('#btnExcel').hidden = esEmpleado();
+    pintarAvisoNube();
     // Licencia (solo Tiky Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
-    $('#avisoLicencia').hidden = puede;
+    $('#avisoLicencia').hidden = puede || empleadoSinAceptar(); // al empleado que espera ya le habla el otro cartel
     if (!puede) {
       // Siempre hay salida: poner un código nuevo (por ej., si la clienta vuelve después de dejar el servicio).
+      // (Un empleado no puede: eso lo hace la dueña.)
       $('#avisoLicencia').innerHTML = esc(msgLicencia())
-        + '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>';
+        + (esNube() && !soyDuenaNube() ? '' : '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>');
     }
     const info = $('#infoLicencia');
     info.hidden = !(soloCelu() && S.licencia);
@@ -968,6 +1574,7 @@
     const hacer = () => {
       resaltar = { id, clase: 'late' };
       if (cambio({ t: 'comprobante', id, si })) {
+        vibrar(si ? [12, 40, 18] : 12);
         const dia = r.fecha === hoyISO() ? '' : ' del ' + fmtFecha(r.fecha);
         toast(si ? `Comprobante OK ✓ Se sumaron ${fmtMonto(r.monto)} a lo cobrado${dia}`
                  : `Quedó en espera. ${fmtMonto(r.monto)} no suma hasta que lo muestre`);
@@ -1057,7 +1664,9 @@
     const editando = !!S.editId;
     $('#dlg').close();
     resaltar = { id: r.id, clase: editando ? 'late' : 'resalta' };
-    if (cambio({ t: 'guardar', r })) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
+    const guardado = cambio({ t: 'guardar', r });
+    if (guardado && !editando) { festejar(); vibrar(15); }
+    if (guardado) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
       + (r.comprobante ? '' : ' En espera: se suma a lo cobrado cuando lo muestre')
       + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
   });
@@ -1097,6 +1706,9 @@
   }
 
   function entrar(local) {
+    // Tiky Equipo en la nube sin cuenta en este celu: primero hay que entrar.
+    if (local === 'nube' && !LS.get('g:nube:nube', null)) { mostrarConectar(); abrirCuenta('entrar'); return; }
+    dejarDeEscuchar();
     S.local = local;
     if (PRUEBA) {} // la página de prueba no toca el local que recuerda la app de verdad
     else if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
@@ -1123,6 +1735,12 @@
   function mostrarConectar() {
     $('#app').hidden = true; $('#conectar').hidden = false;
     $('#formConectar').reset(); $('#conectarError').hidden = true;
+    // En la página de prueba solo se ofrece lo que no toca datos reales: la nube (nueva) y el demo.
+    ['#formConectar', '#conectar .separador', '#btnSoloCelu'].forEach(s => $(s).hidden = PRUEBA);
+    // Tiky Equipo en la nube se ofrece en la app oficial recién cuando esté terminado (NUBE_LISTA).
+    $('#btnCrearNegocio').hidden = !(PRUEBA || NUBE_LISTA);
+    $('#btnEntrarNegocio').hidden = !(PRUEBA || NUBE_LISTA);
+    $('#sepEntrar').hidden = !(PRUEBA || NUBE_LISTA);
   }
 
   $('#formConectar').addEventListener('submit', e => {
@@ -1137,6 +1755,7 @@
   $('#btnCambiar').addEventListener('click', () => {
     const n = S.outbox.length;
     if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
+    dejarDeEscuchar();
     LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
     mostrarConectar();
   });
@@ -1156,15 +1775,325 @@
       if (n && !confirm('Última confirmación: ¿ya guardaste una copia de seguridad?\n\nSi tocás "Aceptar", se borra todo.')) return;
     } else if (S.local === 'demo') {
       if (!confirm('¿Salir del demo y borrar los datos de prueba?')) return;
+    } else if (esNube() && !soyDuenaNube()) {
+      if (!confirm('Vas a salir del equipo en este celu. Lo que cargaste queda guardado para la dueña.\n\n'
+        + 'Para volver a entrar, la dueña te tiene que invitar de nuevo.' + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
+      if (fb) fb.U.signOut(fb.auth).catch(() => {});
+    } else if (esNube()) {
+      if (!confirm('Vas a cerrar sesión en este celu. Tus datos siguen guardados (cifrados) en Tiky.\n\n'
+        + 'Para volver a entrar vas a necesitar:\n• tu mail y tu contraseña\n• tu CÓDIGO DE RECUPERACIÓN (🔑)\n\n'
+        + '¿Tenés guardado el código?' + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : ''))) return;
+      if (fb) fb.U.signOut(fb.auth).catch(() => {});
     } else {
       if (!confirm('Vas a cerrar sesión en este aparato: se borran el PIN y la copia guardada acá.\nTus datos siguen seguros en la planilla.'
         + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
     }
+    dejarDeEscuchar();
     borrarDelAparato(S.local);
     LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
     ponerLocalEnDireccion(null);
     mostrarConectar();
     toast('Sesión cerrada en este aparato');
+  });
+
+  /* ---------- Tiky Equipo en la nube: crear el negocio / entrar / código de recuperación ---------- */
+  let modoCuenta = 'crear';
+  function abrirCuenta(modo, mail) {
+    modoCuenta = modo;
+    const crear = modo === 'crear', F = $('#formCuenta');
+    F.reset(); if (mail) F.mail.value = mail;
+    $('#cuentaTitulo').textContent = crear ? 'Crear mi negocio' : 'Entrar a mi negocio';
+    $('#cuentaAyuda').textContent = crear
+      ? 'Con tu mail y una contraseña creás el negocio. Después sumás a tus empleados con un QR. Todo se guarda cifrado: nadie más puede ver tus datos, ni Tiky.'
+      : 'Entrá con el mail y la contraseña con los que creaste tu negocio.';
+    // Con licencias, el nombre del negocio viene con el código (como en Tiky Solo).
+    $('#filaNegocio').hidden = !crear || !!LICENCIAS;
+    $('#filaCodigoAct').hidden = !crear || !LICENCIAS;
+    F.clave.autocomplete = crear ? 'new-password' : 'current-password';
+    $('#btnCuentaOk').textContent = crear ? 'Crear mi negocio' : 'Entrar';
+    $('#btnCuentaOk').disabled = false;
+    $('#btnOlvideClave').hidden = crear;
+    $('#notaPrivacidad').hidden = !crear;
+    $('#cuentaError').hidden = true;
+    $('#dlgCuenta').showModal();
+  }
+  $('#btnCrearNegocio').addEventListener('click', () => abrirCuenta('crear'));
+  $('#btnEntrarNegocio').addEventListener('click', () => abrirCuenta('entrar'));
+  $('#btnCuentaCancelar').addEventListener('click', () => $('#dlgCuenta').close());
+
+  // Deja este celu listo para usar el negocio de la nube (si había otro negocio guardado, se borra).
+  function guardarNubeEnCelu(nube, config) {
+    const antes = LS.get('g:nube:nube', null);
+    if (antes && antes.uid !== nube.uid) borrarDelAparato('nube');
+    LS.set('g:nube:nube', nube);
+    if (config) LS.set('g:nube:config', config);
+  }
+
+  $('#formCuenta').addEventListener('submit', async e => {
+    e.preventDefault();
+    const F = e.target, err = $('#cuentaError'), boton = $('#btnCuentaOk');
+    const fallo = t => { err.textContent = t; err.hidden = false; boton.disabled = false; boton.textContent = modoCuenta === 'crear' ? 'Crear mi negocio' : 'Entrar'; };
+    const mail = F.mail.value.trim(), clave = F.clave.value, negocio = F.negocio.value.trim().slice(0, 100);
+    const codigoAct = fmtCodigo(F.codigoAct.value);
+    if (modoCuenta === 'crear' && LICENCIAS && codigoAct.length < 8) return fallo('Poné el código de activación que te pasaron (tipo TKY-K7M3-Q9PX).');
+    if (modoCuenta === 'crear' && !LICENCIAS && !negocio) return fallo('Poné el nombre del negocio.');
+    if (!/^\S+@\S+\.\S+$/.test(mail)) return fallo('Revisá el mail.');
+    if (clave.length < 6) return fallo('La contraseña tiene que tener al menos 6 letras o números.');
+    if (!navigator.onLine) return fallo('Para esto necesitás internet.');
+    err.hidden = true; boton.disabled = true; boton.textContent = modoCuenta === 'crear' ? 'Creando…' : 'Entrando…';
+    try {
+      if (modoCuenta === 'crear') {
+        const r = await crearNegocioNube(negocio, mail, clave, LICENCIAS ? codigoAct : '');
+        guardarNubeEnCelu(r.nube, r.config);
+        if (r.licencia) LS.set('g:nube:licencia', r.licencia);
+        $('#dlgCuenta').close();
+        mostrarCodigoLlave(r.nube.codigo, true, () => entrar('nube'));
+      } else {
+        const r = await entrarNube(mail, clave);
+        $('#dlgCuenta').close();
+        const ya = LS.get('g:nube:nube', null);
+        // Si este celu ya tenía la llave de esta cuenta, no hace falta pedirla.
+        if (ya && ya.uid === r.uid && ya.codigo && await codigoAbre(ya.codigo, r.verificador)) { entrar('nube'); return; }
+        pedirCodigoLlave(r.verificador, codigo => {
+          guardarNubeEnCelu({ uid: r.uid, mail, codigo, marcas: {} });
+          entrar('nube');
+        });
+      }
+    } catch (er) { fallo(er.message); }
+  });
+
+  $('#btnOlvideClave').addEventListener('click', async () => {
+    const mail = $('#formCuenta').mail.value.trim(), err = $('#cuentaError');
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { err.textContent = 'Escribí tu mail arriba y tocá de nuevo "Me olvidé la contraseña".'; err.hidden = false; return; }
+    try {
+      const { U, auth } = await cargarFirebase();
+      await conTiempo(U.sendPasswordResetEmail(auth, mail));
+      err.hidden = true;
+      toast('Te mandamos un mail para cambiar la contraseña. Fijate también en "spam".');
+    } catch (er) { err.textContent = msgCuenta(er); err.hidden = false; }
+  });
+
+  // Muestra el código (al crear el negocio hay que confirmar que se guardó) o lo pide (celu nuevo).
+  let alListoCodigo = null, verificadorPedido = null;
+  function mostrarCodigoLlave(codigo, obligar, alListo) {
+    alListoCodigo = alListo || null; verificadorPedido = null;
+    $('#formCodigo').reset();
+    $('#codigoTitulo').textContent = 'Tu código de recuperación';
+    $('#codigoTexto').textContent = lindoCodigoLlave(codigo);
+    $('#codigoMostrar').hidden = false; $('#codigoPedir').hidden = true;
+    $('#filaYaGuarde').hidden = !obligar;
+    $('#btnCodigoOk').textContent = obligar ? 'Listo, ya lo guardé' : 'Cerrar';
+    $('#codigoError').hidden = true;
+    $('#dlgCodigo').showModal();
+  }
+  async function pedirCodigoLlave(verificador, alListo) {
+    try { verificadorPedido = verificador || await verificadorNube(); } catch (e) { toast(e.message, true); return; }
+    alListoCodigo = alListo || (codigo => { S.nube.codigo = codigo; guardarEnCelu(); sincronizar(); });
+    $('#formCodigo').reset();
+    $('#codigoTitulo').textContent = 'Código de recuperación';
+    $('#codigoMostrar').hidden = true; $('#codigoPedir').hidden = false;
+    $('#btnCodigoOk').textContent = 'Abrir mis datos';
+    $('#codigoError').hidden = true;
+    $('#dlgCodigo').showModal();
+  }
+  // Al crear el negocio no se puede saltear: hay que confirmar que el código quedó guardado.
+  $('#dlgCodigo').addEventListener('cancel', e => { if (!$('#codigoMostrar').hidden && !$('#filaYaGuarde').hidden) e.preventDefault(); });
+  $('#formCodigo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#codigoError'), F = e.target;
+    const fallo = t => { err.textContent = t; err.hidden = false; };
+    if (verificadorPedido) {
+      const codigo = F.codigo.value;
+      if (!codigoLlaveValido(codigo)) return fallo('Revisá el código: son 20 letras y números (los guiones no importan).');
+      if (!await codigoAbre(codigo, verificadorPedido)) return fallo('Ese código no abre este negocio. Revisalo.');
+      const listo = alListoCodigo; verificadorPedido = null;
+      $('#dlgCodigo').close();
+      if (listo) listo(lindoCodigoLlave(codigo));
+      return;
+    }
+    if (!$('#filaYaGuarde').hidden && !F.yaGuarde.checked) return fallo('Guardalo antes de seguir (por ejemplo, mandátelo por WhatsApp) y marcá la casilla.');
+    const listo = alListoCodigo; alListoCodigo = null;
+    $('#dlgCodigo').close();
+    if (listo) listo();
+  });
+  $('#btnCopiarCodigo').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#codigoTexto').textContent); toast('Código copiado ✓ Pegalo en un lugar seguro'); }
+    catch (e) { prompt('Copiá tu código:', $('#codigoTexto').textContent); }
+  });
+  $('#btnCompartirCodigo').addEventListener('click', async () => {
+    const texto = `Mi código de recuperación de Tiky (NO lo compartas con nadie): ${$('#codigoTexto').textContent}`;
+    if (navigator.share) { try { await navigator.share({ text: texto }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(texto); toast('Copiado ✓ Pegalo en un chat con vos misma'); } catch (e) { prompt('Copiá tu código:', texto); }
+  });
+  $('#btnVerCodigo').addEventListener('click', () => { if (S.nube && S.nube.codigo) mostrarCodigoLlave(S.nube.codigo, false); });
+  $('#btnAjustesNube').addEventListener('click', () => abrirAjustes());
+
+  /* ---------- Equipo en la nube: carteles, lista del equipo, QR y unirse ---------- */
+  function pintarAvisoNube() {
+    const el = $('#avisoNube');
+    let html = '';
+    if (esNube() && S.nube) {
+      const negocio = esc(S.config.negocio || 'el negocio');
+      if (S.nube.negocio && S.nube.estado === 'pendiente') {
+        html = `⏳ Le pediste a la dueña unirte a <b>${negocio}</b>. Cuando te acepte, vas a poder cargar tus ventas (se actualiza sola).`;
+      } else if (S.nube.negocio && S.nube.estado === 'baja') {
+        html = `Ya no formás parte de <b>${negocio}</b>, así que no podés cargar ventas. Si es un error, hablá con la dueña.`;
+      } else if (soyDuenaNube()) {
+        const pend = (S.nube.miembros || []).filter(m => m.estado === 'pendiente');
+        if (pend.length) {
+          html = `👋 <b>${esc(pend.map(m => m.nombre).join(', '))}</b> ${pend.length > 1 ? 'quieren' : 'quiere'} unirse a tu equipo.`
+            + '<div class="acciones-aviso"><button type="button" class="pri" data-act="ver-equipo">Ver y aceptar</button></div>';
+        } else if (S.nube.verificado === false && S.nube.mail) {
+          html = `📧 <b>Confirmá tu mail:</b> te mandamos un link a ${esc(S.nube.mail)} (fijate también en "spam"). Sirve para poder recuperar tu contraseña.`
+            + '<div class="acciones-aviso"><button type="button" class="sec" data-act="reenviar-mail">Reenviar el mail</button></div>';
+        }
+      }
+    }
+    el.innerHTML = html; el.hidden = !html;
+  }
+  $('#avisoNube').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'ver-equipo') abrirMiembros();
+    if (b.dataset.act === 'reenviar-mail') {
+      try {
+        const { U, auth } = await cargarFirebase();
+        await conTiempo(U.sendEmailVerification(auth.currentUser));
+        toast('Te lo mandamos de nuevo. Fijate también en "spam".');
+      } catch (er) { toast(msgCuenta(er), true); }
+    }
+  });
+
+  // La lista del equipo (la dueña).
+  function abrirMiembros() {
+    $('#invitacion').hidden = true; $('#btnSumarEmpleado').hidden = false; $('#miembrosError').hidden = true;
+    pintarMiembros();
+    $('#dlgMiembros').showModal();
+    sincronizar().then(pintarMiembros); // trae lo último (por si alguien acaba de pedir unirse)
+  }
+  function pintarMiembros() {
+    const ms = (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado');
+    const orden = { pendiente: 0, activo: 1, baja: 2 };
+    ms.sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre));
+    const fila = m => {
+      const txt = { pendiente: 'Quiere unirse', activo: 'En el equipo', baja: 'Dado de baja' }[m.estado] || m.estado;
+      const botones = m.estado === 'pendiente'
+        ? `<button type="button" class="pri" data-m="${esc(m.uid)}" data-a="activo">Aceptar</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="rechazar">✕</button>`
+        : m.estado === 'activo' ? `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="sueldo">💲</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="baja">Dar de baja</button>`
+        : `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button>`;
+      const cobra = m.estado === 'activo' ? ' · ' + comoCobra(sueldoDe(m.uid)) : '';
+      return `<div class="miembro ${esc(m.estado)}"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}${esc(cobra)}</small></span>${botones}</div>`;
+    };
+    $('#miembrosLista').innerHTML = ms.length ? ms.map(fila).join('')
+      : '<p class="ayuda" style="margin:0 0 14px">Todavía no sumaste a nadie. Tocá "Sumar empleado" y que escaneen el QR con su celu.</p>';
+  }
+  $('#miembrosLista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    const m = (S.nube.miembros || []).find(x => x.uid === b.dataset.m), a = b.dataset.a;
+    if (!m) return;
+    if (a === 'sueldo') { abrirSueldo(m); return; }
+    if (a === 'baja' && !confirm(`¿Dar de baja a ${m.nombre}? Deja de poder cargar y de ver sus ventas. Lo que ya cargó queda guardado.`)) return;
+    if (a === 'rechazar' && !confirm(`¿Rechazar a ${m.nombre}?`)) return;
+    if (!navigator.onLine) { toast('Para esto necesitás internet.', true); return; }
+    b.disabled = true;
+    try {
+      await cambiarMiembro(m.uid, a);
+      toast(a === 'activo' ? `✓ ${m.nombre} ya está en tu equipo` : a === 'baja' ? `${m.nombre} quedó dado de baja` : 'Listo');
+      await sincronizar(); pintarMiembros(); render();
+    } catch (er) { b.disabled = false; const p = $('#miembrosError'); p.textContent = er.message; p.hidden = false; }
+  });
+  $('#btnMiEquipo').addEventListener('click', abrirMiembros);
+
+  // Cómo cobra cada uno: { fijo, comision, porVenta }. Se guarda cifrado (solo la dueña lo puede leer).
+  const sueldoDe = uid => Object.assign({ fijo: 0, comision: 0, porVenta: 0 }, (S.nube && S.nube.sueldos || {})[uid]);
+  // El equipo que usan el panel de sueldos, el Excel y el PDF.
+  function equipoNube() {
+    return (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado' && m.estado === 'activo')
+      .map(m => Object.assign({ nombre: m.nombre }, sueldoDe(m.uid)));
+  }
+  let sueldoDeQuien = null;
+  function abrirSueldo(m) {
+    sueldoDeQuien = m.uid;
+    const s = sueldoDe(m.uid), F = $('#formSueldo'), v = n => n ? String(n).replace('.', ',') : '';
+    $('#sueldoTitulo').textContent = `Cómo cobra ${m.nombre}`;
+    F.fijo.value = v(s.fijo); F.comision.value = v(s.comision); F.porVenta.value = v(s.porVenta);
+    $('#sueldoError').hidden = true;
+    $('#dlgSueldo').showModal();
+  }
+  $('#btnSueldoCancelar').addEventListener('click', () => $('#dlgSueldo').close());
+  $('#formSueldo').addEventListener('submit', e => {
+    e.preventDefault();
+    const F = e.target, num = x => { const t = String(x).trim(); return t ? parseMonto(t) : 0; };
+    const s = { fijo: num(F.fijo.value), comision: num(F.comision.value), porVenta: num(F.porVenta.value) };
+    if ([s.fijo, s.comision, s.porVenta].some(x => isNaN(x) || x < 0)) {
+      const p = $('#sueldoError'); p.textContent = 'Revisá los números (ej: 300000 · 12,5 · 5000).'; p.hidden = false; return;
+    }
+    if (s.comision > 100) { const p = $('#sueldoError'); p.textContent = 'La comisión no puede pasar de 100%.'; p.hidden = false; return; }
+    S.nube.sueldos = Object.assign({}, S.nube.sueldos, { [sueldoDeQuien]: s });
+    S.config = Object.assign({}, S.config, { equipo: equipoNube() });
+    $('#dlgSueldo').close();
+    cambio({ t: 'sueldos' }); // se sube cifrado (y si no hay internet, cuando vuelva)
+    pintarMiembros();
+    toast('Guardado ✓ Lo ves en "Equipo y sueldos"');
+  });
+  $('#btnMiembrosCerrar').addEventListener('click', () => $('#dlgMiembros').close());
+
+  // QR: la librería (qrcode-generator) se baja recién al usarla y se verifica con su "huella" (integrity):
+  // si alguien la modificara en internet, el navegador no la ejecuta.
+  let cargaQr = null;
+  function cargarQr() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    if (!cargaQr) cargaQr = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+      s.integrity = 'sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1';
+      s.crossOrigin = 'anonymous';
+      s.onload = () => ok(window.qrcode);
+      s.onerror = () => { cargaQr = null; no(new Error('No se pudo armar el QR (¿hay internet?). Mandale el link por WhatsApp.')); };
+      document.head.appendChild(s);
+    });
+    return cargaQr;
+  }
+  $('#btnSumarEmpleado').addEventListener('click', async () => {
+    $('#btnSumarEmpleado').hidden = true; $('#invitacion').hidden = false;
+    $('#qr').innerHTML = '<p class="ayuda" style="margin:0">Armando el QR…</p>';
+    try {
+      const qrcode = await cargarQr();
+      const q = qrcode(0, 'M'); q.addData(linkInvitacion()); q.make();
+      $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch (er) { $('#qr').innerHTML = `<p class="ayuda" style="margin:0;color:#7a1e1e">${esc(er.message)}</p>`; }
+  });
+  $('#btnMandarInvitacion').addEventListener('click', async () => {
+    const texto = `Sumate al equipo de ${S.config.negocio || 'mi negocio'} en Tiky: abrí este link en tu celu y poné tu nombre. (Es solo para vos, no lo reenvíes.)`;
+    const url = linkInvitacion();
+    if (navigator.share) { try { await navigator.share({ text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(texto + '\n' + url); toast('Link copiado ✓ Pegalo en WhatsApp'); } catch (e) { prompt('Copiá este link:', url); }
+  });
+
+  // El empleado abrió la invitación.
+  let invitacion = null;
+  function mostrarUnirse(inv) {
+    invitacion = inv;
+    $('#formUnirse').reset(); $('#unirseError').hidden = true;
+    $('#unirseTitulo').textContent = inv.nombre ? `Unirme a ${inv.nombre}` : 'Unirme al equipo';
+    $('#btnUnirseOk').disabled = false; $('#btnUnirseOk').textContent = 'Unirme';
+    $('#dlgUnirse').showModal();
+  }
+  $('#btnUnirseCancelar').addEventListener('click', () => { $('#dlgUnirse').close(); if (!S.local) mostrarConectar(); });
+  $('#formUnirse').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nombre = e.target.nombre.value.trim().slice(0, 40), err = $('#unirseError'), b = $('#btnUnirseOk');
+    if (!nombre) { err.textContent = 'Poné tu nombre.'; err.hidden = false; return; }
+    if (!navigator.onLine) { err.textContent = 'Para unirte necesitás internet.'; err.hidden = false; return; }
+    const ya = LS.get('g:nube:nube', null);
+    if (ya && ya.negocio !== invitacion.negocio && !confirm('Este celu ya está en otro negocio de Tiky. Si te unís a este, el otro se cierra en este celu. ¿Seguir?')) return;
+    b.disabled = true; b.textContent = 'Uniéndome…'; err.hidden = true;
+    try {
+      const nube = await unirseNube(invitacion, nombre);
+      guardarNubeEnCelu(nube, Object.assign({}, CONFIG_DEF, { negocio: invitacion.nombre }));
+      $('#dlgUnirse').close();
+      toast(nube.estado === 'activo' ? '¡Listo! Ya estás en el equipo' : 'Listo ✓ Ahora la dueña te tiene que aceptar');
+      entrar('nube');
+    } catch (er) { err.textContent = er.message; err.hidden = false; b.disabled = false; b.textContent = 'Unirme'; }
   });
 
   $('#btnCompartir').addEventListener('click', async () => {
@@ -1218,6 +2147,7 @@
   }
 
   function pintarEquipo() {
+    $('#dondeSueldos').innerHTML = esNube() ? 'en <b>👥 Mi equipo</b>, tocando 💲 al lado de cada uno' : 'en la hoja <b>Equipo</b> de la planilla';
     const p = periodo($('#dlgEquipo input[name=periodoEquipo]:checked').value);
     const res = resumenEquipo(S.regs.filter(p.filtro), true);
     const ventas = n => n === 1 ? '1 venta cobrada' : n + ' ventas cobradas';
@@ -1651,14 +2581,23 @@
     return /^(TKY|TLD)[A-Z0-9]{8}$/.test(n) ? `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}` : n;
   };
   function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
+  // ¿Este celu está esperando que lo acepten (o lo dieron de baja)? Eso no es un tema de licencia.
+  const empleadoSinAceptar = () => esNube() && !!S.nube && !!S.nube.negocio && S.nube.estado !== 'activo';
   function puedeCargar() {
-    if (!soloCelu() || !LICENCIAS) return true;
+    if (empleadoSinAceptar()) return false;
+    if (!(soloCelu() || esNube()) || !LICENCIAS) return true;
     return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
   }
   function msgLicencia() {
-    if (!S.licencia) return 'Activá Tiky con tu código para empezar a cargar.';
-    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
-    if (S.licencia.estado !== 'activo') return `Este aparato ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
+    // Empleado de un negocio con la licencia trabada: lo resuelve la dueña.
+    if (esNube() && !soyDuenaNube()) {
+      return `${S.config.negocio || 'El negocio'} no tiene la licencia de Tiky activa, así que por ahora no se puede cargar. Podés ver tus ventas. Avisale a la dueña.`;
+    }
+    if (!S.licencia) return esNube() ? 'Activá tu negocio con tu código para empezar a cargar.' : 'Activá Tiky con tu código para empezar a cargar.';
+    const resto = esNube()
+      ? 'Vos y tu equipo pueden ver los datos y bajar el Excel. Para seguir cargando, hablá con quien te vendió Tiky.'
+      : 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
+    if (S.licencia.estado !== 'activo') return `${esNube() ? 'Tu negocio' : 'Este aparato'} ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
     return `Tu licencia venció el ${fmtDia(S.licencia.vence)}. ${resto}`;
   }
   // Número al azar que identifica a este aparato (no dice nada de la persona).
@@ -1668,12 +2607,14 @@
     return a;
   }
 
-  async function pedirLicencia(accion, codigo) {
+  // Tiky Solo: el código se ata a este aparato. Tiky Equipo: al negocio ("neg-…"), así sirve en todos sus celus.
+  const aparatoLicencia = () => esNube() ? 'neg-' + negocioNube() : aparatoId();
+  async function pedirLicencia(accion, codigo, aparato) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 25000);
     let res;
     try {
-      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparatoId() }), signal: ctrl.signal });
+      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparato || aparatoLicencia() }), signal: ctrl.signal });
     } catch (e) { throw Object.assign(new Error('Sin conexión'), { red: true }); }
     finally { clearTimeout(t); }
     let j;
@@ -1702,6 +2643,14 @@
       const d = await pedirLicencia('activar', codigo);
       S.licencia = { codigo, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
       S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      if (esNube()) {
+        // Negocio en la nube: el código queda guardado (cifrado) para que lo usen todos sus celus.
+        await guardarLicenciaNube(codigo);
+        cambio({ t: 'config' });
+        $('#dlgActivar').close();
+        toast('¡Negocio activado! ✓');
+        return;
+      }
       guardarEnCelu(); render(); pintarEstado();
       $('#dlgActivar').close();
       toast('¡Tiky activada! ✓');
@@ -1721,7 +2670,7 @@
   // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
   let verificando = false;
   async function verificarLicencia() {
-    if (!LICENCIAS || !soloCelu() || !S.licencia || verificando) return;
+    if (!LICENCIAS || !(soloCelu() || esNube()) || !S.licencia || verificando) return;
     const urgente = S.licencia.estado !== 'activo' || licenciaVencida(); // si está trabada, chequea siempre (por si ya renovó)
     // Se chequea cada vez que se abre o se vuelve a la app (como mucho cada 5 minutos):
     // así, si la bloqueás o vence, se traba enseguida (cuando haya internet).
@@ -1729,7 +2678,7 @@
     verificando = true;
     try {
       const d = await pedirLicencia('verificar', S.licencia.codigo);
-      if (!soloCelu() || !S.licencia) return;
+      if (!(soloCelu() || esNube()) || !S.licencia) return;
       if (d.estado === 'activo') {
         Object.assign(S.licencia, { negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '' });
         S.config = Object.assign({}, S.config, { negocio: d.negocio });
@@ -1761,6 +2710,11 @@
       : 'Si lo ponés, la app lo pide cada vez que se abre, así nadie más ve tus cobranzas. Si te lo olvidás, lo sacás con tu código de activación.';
     $('#lblPinApp').textContent = conPin ? 'PIN nuevo (dejalo vacío para no cambiarlo)' : 'PIN (de 4 a 8 números)';
     $('#filaSacarPin').hidden = !conPin;
+    // En la nube los ajustes son del negocio (los ven todos los celus); el PIN para abrir es solo de Tiky Solo.
+    FA.querySelector('.bloque-pin').hidden = !soloCelu();
+    $('#filaTuNombre').hidden = !soyDuenaNube();
+    FA.tuNombre.value = S.config.dueno || '';
+    FA.querySelector('.ayuda').textContent = esNube() ? 'Se guardan cifrados y los usan todos los celus de tu negocio.' : 'Se guardan solo en este celu.';
     $('#ajustesError').hidden = true;
     $('#dlgAjustes').showModal();
   }
@@ -1772,12 +2726,13 @@
     const nuevoPin = FA.pinApp.value.trim();
     if (nuevoPin && !FA.sacarPin.checked && !/^\d{4,8}$/.test(nuevoPin)) return error('El PIN tiene que tener entre 4 y 8 números.');
     const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
-    S.config = {
+    S.config = Object.assign({}, S.config, {
       negocio,
       medios: medios.length ? medios : MEDIOS_DEF,
       moneda: FA.moneda.value.trim().slice(0, 5) || '$',
       persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
-    };
+    });
+    if (soyDuenaNube()) S.config.dueno = FA.tuNombre.value.trim().slice(0, 40);
     let msg = 'Ajustes guardados ✓';
     if (FA.sacarPin.checked) { LS.del(clave('pinApp')); msg = 'Listo: la app ya no pide PIN'; }
     else if (nuevoPin) {
@@ -1785,8 +2740,9 @@
       LS.set(clave('pinApp'), { sal, huella: await huellaPin(nuevoPin, sal) });
       msg = '🔒 PIN guardado: desde ahora la app lo pide al abrirse';
     }
-    guardarEnCelu(); render(); pintarEstado();
     $('#dlgAjustes').close();
+    if (esNube()) { cambio({ t: 'config' }); toast(msg); return; } // se sube (cifrado) para todos los celus del negocio
+    guardarEnCelu(); render(); pintarEstado();
     toast(msg);
   });
 
@@ -1944,20 +2900,36 @@
   function temaGuardado() { try { const t = localStorage.getItem('tema'); return TEMAS.includes(t) ? t : 'auto'; } catch (e) { return 'auto'; } }
   function aplicarTema(t) {
     if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
-    $('#btnTema').textContent = ICONO_TEMA[t];
-    $('#btnTema').title = NOMBRE_TEMA[t] + ' (tocá para cambiar)';
+    $('#btnTema').title = 'Apariencia: ' + NOMBRE_TEMA[t] + ' (tocá para cambiar modo y color)';
     // La barra de arriba del celu toma el mismo color de fondo.
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   }
+  // 🎨 Apariencia: modo (automático / claro / noche) y color. Se ve el cambio al instante, fundido suave.
+  const COLORES = ['rosa', 'lila', 'azul', 'menta', 'coral', 'grafito'];
+  function colorGuardado() { try { const c = localStorage.getItem('color'); return COLORES.includes(c) ? c : 'rosa'; } catch (e) { return 'rosa'; } }
+  function aplicarColor(c) {
+    if (c === 'rosa') delete document.documentElement.dataset.color; else document.documentElement.dataset.color = c;
+  }
+  const conFundido = fn => (document.startViewTransition && !sinMovimiento()) ? document.startViewTransition(fn) : fn();
   $('#btnTema').addEventListener('click', () => {
-    const t = TEMAS[(TEMAS.indexOf(temaGuardado()) + 1) % TEMAS.length];
-    try { localStorage.setItem('tema', t); } catch (e) {}
-    // Si el celu lo permite, el cambio claro/noche se funde suave en vez de saltar.
-    if (document.startViewTransition && !sinMovimiento()) document.startViewTransition(() => aplicarTema(t));
-    else aplicarTema(t);
-    toast(NOMBRE_TEMA[t]);
+    const d = $('#dlgApariencia');
+    d.querySelector(`input[name=tema][value=${temaGuardado()}]`).checked = true;
+    d.querySelector(`input[name=color][value=${colorGuardado()}]`).checked = true;
+    d.showModal();
   });
+  $('#elegirTema').addEventListener('change', e => {
+    const t = e.target.value;
+    try { localStorage.setItem('tema', t); } catch (er) {}
+    conFundido(() => aplicarTema(t));
+  });
+  $('#elegirColor').addEventListener('change', e => {
+    const c = e.target.value;
+    try { localStorage.setItem('color', c); } catch (er) {}
+    conFundido(() => aplicarColor(c));
+    vibrar(10);
+  });
+  $('#btnAparienciaOk').addEventListener('click', () => $('#dlgApariencia').close());
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => aplicarTema(temaGuardado()));
   aplicarTema(temaGuardado());
 
@@ -1970,7 +2942,10 @@
   $('#buscar').addEventListener('input', e => { S.q = e.target.value.trim(); render(); });
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
     if (S.filtro === b.dataset.filtro) return;
-    S.filtro = b.dataset.filtro; animarTodo = true; render();
+    const orden = ['hoy', 'espera', 'todos'];
+    $('#lista').dataset.dir = orden.indexOf(b.dataset.filtro) > orden.indexOf(S.filtro) ? 'der' : 'izq';
+    S.filtro = b.dataset.filtro; animarTodo = true; vibrar(8); render();
+    setTimeout(() => { delete $('#lista').dataset.dir; }, 700);
   }));
   // Al bajar, la barra de arriba toma una sombrita (se nota que queda fija).
   addEventListener('scroll', () => $('header').classList.toggle('con-sombra', scrollY > 4), { passive: true });
@@ -1989,6 +2964,10 @@
     if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); verificarLicencia(); }
   });
   setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
+  // Equipo en la nube: el empleado que espera que lo acepten se fija solo cada 15 s.
+  setInterval(() => {
+    if (esNube() && S.nube && S.nube.estado === 'pendiente' && document.visibilityState === 'visible' && navigator.onLine) sincronizar();
+  }, 15000);
   // A las 00 "Hoy" arranca limpio aunque la app esté abierta en el mostrador (quedan solo los en espera).
   (function aLaMedianoche() {
     const h = new Date(), manana = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1, 0, 0, 5);
@@ -2082,11 +3061,20 @@
 
   /* ---------- Arranque ---------- */
   $('#version').textContent = 'Tiky · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
-  if (PRUEBA) {
+  // ¿Abrieron una invitación al equipo (QR o link)?
+  const inv = leerInvitacion();
+  const yaEnNube = LS.get('g:nube:nube', null);
+  if (inv && yaEnNube && (yaEnNube.uid === inv.negocio || yaEnNube.negocio === inv.negocio)) {
+    entrar('nube'); // ya es de este negocio (la dueña probando su QR, o el empleado que lo vuelve a abrir)
+    if (yaEnNube.uid === inv.negocio) toast('Ese link es para tus empleados: ellos lo abren en su celu.');
+  } else if (inv) {
+    mostrarConectar(); mostrarUnirse(inv);
+  } else if (PRUEBA) {
     // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
-    $('#demo').textContent = '🧪 Prueba del diseño nuevo · datos de ejemplo (no toca tus datos reales)';
-    ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true);
-    entrar('demo');
+    // Siempre la demo… salvo que se pida probar Tiky Equipo en la nube (prueba.html?l=nube).
+    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales) · <a href="?l=nube">Probar Tiky Equipo en la nube →</a>';
+    if (extraerLocal(location.search) === 'nube') entrar('nube');
+    else { ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true); entrar('demo'); }
   } else {
     const desdeLink = extraerLocal(location.search);
     const local = desdeLink || LS.get('ultimoLocal', null);
