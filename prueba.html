@@ -1,0 +1,2495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tiky</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#faf6f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tiky">
+<script>
+  // Aplica el tema elegido antes de pintar, así no "parpadea" al abrir.
+  try { var t = localStorage.getItem('tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}
+</script>
+<style>
+  :root {
+    --bg: #faf6f4; --card: #ffffff; --ink: #2b2226; --muted: #7a6b70; --line: #eadfdb;
+    --accent: #b8487a; --accent-ink: #ffffff;
+    --ok-bg: #e3f4e6; --ok: #1f7a3a; --wait-bg: #fff0de; --wait: #b45309;
+    --danger: #b3261e; --radius: 14px;
+  }
+  :root { color-scheme: light; }
+  /* Modo noche: automático (si el celu está en oscuro y no eligieron "claro") o elegido a mano */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-tema="claro"]) {
+      color-scheme: dark;
+      --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
+      --accent: #e07aa8; --accent-ink: #1b1719;
+      --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
+    }
+  }
+  :root[data-tema="oscuro"] {
+    color-scheme: dark;
+    --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
+    --accent: #e07aa8; --accent-ink: #1b1719;
+    --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
+  }
+  .botones { display: flex; gap: 8px; flex: none; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  button { cursor: pointer; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(14px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--line); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 20px; margin: 0; }
+  .icono { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    width: 40px; height: 40px; border-radius: 12px; font-size: 20px; line-height: 1; }
+  .girando { animation: girar .8s linear infinite; }
+  @keyframes girar { to { transform: rotate(360deg); } }
+
+  .estado { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+  .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .estado.ok::before { background: var(--ok); }
+  .estado.off { color: var(--wait); }
+  .estado.off::before { background: var(--wait); }
+  .estado.sync::before { background: var(--accent); }
+
+  .resumen { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+  .stat span { display: block; font-size: 12px; color: var(--muted); }
+  .stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .stat.espera b { color: var(--wait); }
+  .stat small { display: block; font-size: 11px; color: var(--wait); font-weight: 600; margin-top: 1px; }
+  .stat small:empty { display: none; }
+  .nota-espera { margin: 4px 0 12px; padding: 12px 14px; border-radius: var(--radius);
+    background: var(--wait-bg); color: var(--wait); font-size: 14px; line-height: 1.4; }
+  .nota-espera b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .monto.pendiente { color: var(--wait); }
+  .quien { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .persona { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: var(--card); }
+  .persona .fila b { font-size: 16px; }
+  .persona .paga { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .persona .le { color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .persona .esp { display: block; font-size: 12px; color: var(--wait); margin-top: 2px; }
+  .totales { border-top: 2px solid var(--line); margin-top: 6px; padding-top: 8px; font-size: 15px; }
+  .totales .fila { margin: 4px 0; }
+  .totales .queda { font-size: 17px; font-weight: 800; color: var(--ok); }
+  .totales .queda.negativa { color: var(--danger); }
+  #equipoPeriodo { margin-bottom: 12px; }
+  .bloque-pin { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+  .bloque-pin .ayuda { margin: 0 0 10px; font-size: 13px; }
+  .tilde-check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 15px; }
+  .tilde-check input[type="checkbox"] { display: inline-block; width: 20px; height: 20px; margin: 0; padding: 0; }
+  #dlgBloqueo { margin: auto; border-radius: 20px; max-width: min(400px, calc(100% - 32px)); }
+  .opcion-nube { margin-top: 10px; }
+  .opcion-nube small, #btnSoloCelu small { font-weight: 400; color: var(--muted); }
+  .celu.dos-botones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .codigo-grande { margin: 4px 0 14px; padding: 14px 10px; border-radius: 12px; background: var(--bg); border: 2px dashed var(--accent);
+    font: 700 19px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; word-break: break-all; }
+  #dlgCodigo .celu.dos-botones { margin: 0 0 14px; }
+  #dlgBloqueo::backdrop, #dlgBloqueo[open]::backdrop { background: var(--bg); animation: none; } /* tapa todo: no se ve nada detrás */
+  .titulo-viejos { margin: 22px 0 2px; font-size: 15px; color: var(--wait); }
+  .sub-viejos { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .monto.pendiente small { display: block; font-size: 11px; font-weight: 600; text-align: right; }
+
+  .tabs { display: flex; gap: 6px; margin-top: 10px; }
+  .tab { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 999px; padding: 8px 4px; font: inherit; font-size: 14px; }
+  .tab[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  input:not([type="radio"]) { display: block; width: 100%; margin-top: 4px; padding: 11px 12px;
+    border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px;
+    background: var(--card); color: var(--ink); }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+  .buscar { margin-top: 10px !important; }
+
+  .demo { background: var(--wait-bg); color: var(--wait); font-size: 13px; padding: 8px 16px; text-align: center; }
+
+  main { padding: 12px 16px 0; }
+  .vacio { color: var(--muted); text-align: center; padding: 32px 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px; margin-bottom: 10px; }
+  .cuerpo { display: block; width: 100%; background: none; border: 0; padding: 0;
+    text-align: left; font: inherit; color: inherit; }
+  .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .nombre { font-weight: 600; }
+  .monto { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .meta { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .pend { color: var(--wait); font-weight: 600; }
+  .badge { display: block; width: 100%; margin-top: 10px; border: 0; border-radius: 10px;
+    padding: 10px 12px; font: inherit; font-size: 14px; font-weight: 600; text-align: left; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.wait { background: var(--wait-bg); color: var(--wait); }
+
+  .pie { padding: 8px 16px calc(110px + env(safe-area-inset-bottom)); text-align: center; font-size: 13px; color: var(--muted); }
+  .pie p { margin: 0 0 6px; }
+  .link { background: none; border: 0; padding: 6px; font: inherit; color: var(--accent); text-decoration: underline; }
+  .excel { display: block; width: 100%; margin: 4px 0 14px; padding: 13px; border-radius: 12px; font: inherit; font-weight: 700; font-size: 15px; }
+  .opciones { display: grid; gap: 10px; }
+  .celu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -6px 0 14px; }
+  .celu button { padding: 11px 4px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 600; }
+  #ultima.alerta { color: var(--wait); font-weight: 600; }
+  .version { margin: 10px 0 0; font-size: 11px; opacity: .6; }
+  .otroCodigo { margin-top: 10px; padding: 11px; font-size: 15px; }
+  .aviso { max-width: 560px; margin: 12px auto 0; padding: 12px 14px; border-radius: var(--radius);
+    background: var(--wait-bg); color: var(--wait); font-size: 14px; font-weight: 600; }
+  @media (max-width: 592px) { .aviso { margin: 12px 16px 0; } }
+  .aviso.nueva { background: var(--card); color: var(--ink); border: 2px solid var(--accent); font-weight: 400; }
+  .aviso.nueva b { color: var(--accent); }
+  .aviso.nueva .botones { display: flex; gap: 8px; margin-top: 10px; }
+  .aviso.nueva .botones button { flex: 1; padding: 11px; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; }
+  input[readonly] { opacity: .7; }
+  .separador { text-align: center; color: var(--muted); margin: 16px 0; }
+  #btnSoloCelu small { font-weight: 400; color: var(--muted); }
+  .marca { margin: 0 0 18px; font-size: 22px; font-weight: 800; color: var(--accent); }
+  .cancelar { display: block; margin: 14px auto 0; color: var(--muted); }
+
+  .fab { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+    max-width: 528px; margin: 0 auto; padding: 16px; border: 0; border-radius: 16px;
+    background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 17px; font-weight: 700;
+    box-shadow: 0 6px 20px rgba(184, 72, 122, .35); }
+
+  .conectar { min-height: 100vh; display: flex; align-items: center; padding: 24px 16px; }
+  .conectar .caja { width: 100%; max-width: 420px; margin: 0 auto; background: var(--card);
+    border: 1px solid var(--line); border-radius: 20px; padding: 24px 20px; }
+
+  dialog { border: 0; padding: 0; width: 100%; max-width: min(520px, 100%); max-height: 94vh;
+    margin: auto auto 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: rgba(20, 10, 15, .45); }
+  @media (min-width: 600px) { dialog { margin: auto; border-radius: 20px; } }
+  form { padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .conectar form { padding: 0; }
+  h2 { margin: 0 0 14px; font-size: 19px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .dos label { min-width: 0; }
+  /* iPhone: el campo de fecha tiene un ancho mínimo propio y se pisaba con "Monto" */
+  input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%;
+    min-height: 46px; text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+  legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip, .sino label { position: relative; margin: 0; }
+  .chip { display: inline-block; }
+  .chip input, .sino input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span { display: inline-block; padding: 9px 14px; border: 1px solid var(--line);
+    border-radius: 999px; color: var(--ink); font-size: 15px; }
+  .chip input:checked + span { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .chip input:focus-visible + span, .sino input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sino { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+  .sino span { display: block; text-align: center; padding: 12px 8px; border-radius: 12px;
+    border: 2px solid var(--line); font-weight: 600; color: var(--ink); font-size: 15px; }
+  .sino .si input:checked + span { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .sino .no input:checked + span { background: var(--wait-bg); border-color: var(--wait); color: var(--wait); }
+  .ayuda-espera { display: block; font-size: 11px; font-weight: 400; margin-top: 2px; opacity: .85; }
+  .error { color: var(--danger); font-size: 14px; margin: 0 0 12px; }
+  .ayuda { color: var(--muted); font-size: 14px; margin: -6px 0 14px; }
+  .acciones { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; }
+  .acciones button, .ancho { padding: 14px; border-radius: 12px; font: inherit; font-weight: 700; }
+  .ancho { display: block; width: 100%; }
+  .pri { border: 0; background: var(--accent); color: var(--accent-ink); }
+  .pri:disabled { opacity: .6; }
+  .sec { border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .borrar { display: block; margin: 16px auto 0; background: none; border: 0; color: var(--danger);
+    font: inherit; font-size: 14px; text-decoration: underline; padding: 6px; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 18px;
+    font-size: 14px; transition: .2s; max-width: calc(100% - 32px); text-align: center; z-index: 20; }
+  .toast.ver { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.mal { background: var(--danger); color: #fff; border-radius: 14px; }
+
+  /* =========================================================
+     Movimiento: todo con transform y opacity (fluido aun en celus modestos).
+     Si el celu tiene "reducir movimiento" activado, se apaga (ver al final).
+     ========================================================= */
+  :root { --suave: cubic-bezier(.2, .8, .2, 1); --rebote: cubic-bezier(.34, 1.56, .64, 1); }
+
+  /* Entrada: el logo de Tiky se dibuja y se va (~1,2 s). La app ya carga por detrás. */
+  .intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+    background: radial-gradient(circle at 50% 40%, #c95a8b, #b8487a 60%, #9e3a67);
+    animation: introSalir .4s var(--suave) .95s forwards; }
+  .intro .logo { display: grid; justify-items: center; gap: 14px; animation: introLogo .4s var(--suave) .95s forwards; }
+  .intro svg { width: 92px; height: 92px; overflow: visible; }
+  .intro .caja-logo { fill: rgba(255, 255, 255, .16); transform-origin: 50px 50px; transform-box: view-box; animation: introCaja .55s var(--rebote) both; }
+  .intro .tilde { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100; animation: introTilde .42s var(--suave) .2s forwards; }
+  .intro .nombre-intro { color: #fff; font-size: 30px; font-weight: 800; letter-spacing: .3px; opacity: 0;
+    animation: introTexto .4s var(--suave) .42s forwards; }
+  @keyframes introCaja { from { transform: scale(.5); opacity: 0; } }
+  @keyframes introTilde { to { stroke-dashoffset: 0; } }
+  @keyframes introTexto { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes introLogo { to { transform: scale(1.1); opacity: 0; } }
+  @keyframes introSalir { to { opacity: 0; visibility: hidden; } }
+
+  /* La pantalla aparece subiendo apenas (al abrir, justo cuando se va el logo). */
+  @keyframes subirSuave { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes fabEntra { from { opacity: 0; transform: translateY(30px) scale(.92); } }
+  #app:not([hidden]) header { animation: subirSuave .45s var(--suave) backwards; }
+  #app:not([hidden]) main, #app:not([hidden]) .pie { animation: subirSuave .5s var(--suave) .06s backwards; }
+  #app:not([hidden]) .fab { animation: fabEntra .5s var(--rebote) .15s backwards; }
+  .conectar:not([hidden]) .caja { animation: subirSuave .5s var(--suave) backwards; }
+  body.con-intro header { animation-delay: .85s !important; }
+  body.con-intro main, body.con-intro .pie, body.con-intro .conectar .caja { animation-delay: .93s !important; }
+  body.con-intro .fab { animation-delay: 1.05s !important; }
+
+  /* Menús (formularios, PIN, descargas…): suben desde abajo como una hoja, y bajan al cerrar. */
+  dialog[open] { animation: hojaSube .34s var(--suave); }
+  dialog[open]::backdrop { animation: fondoAparece .34s ease; }
+  dialog.cerrando { animation: hojaBaja .2s ease-in forwards; }
+  dialog.cerrando::backdrop { animation: fondoSeVa .2s ease-in forwards; }
+  @keyframes hojaSube { from { transform: translateY(100%); } }
+  @keyframes hojaBaja { to { transform: translateY(100%); } }
+  @media (min-width: 600px) {
+    @keyframes hojaSube { from { transform: translateY(24px) scale(.97); opacity: 0; } }
+    @keyframes hojaBaja { to { transform: translateY(16px) scale(.97); opacity: 0; } }
+  }
+  @keyframes fondoAparece { from { opacity: 0; } }
+  @keyframes fondoSeVa { to { opacity: 0; } }
+
+  /* Lista: las tarjetas entran en cascada; la recién cargada brilla; la que cambia "late". */
+  @keyframes itemEntra { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes itemSale { to { opacity: 0; transform: translateX(48px); } }
+  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(184, 72, 122, .55); } 100% { box-shadow: 0 0 0 14px rgba(184, 72, 122, 0); } }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.04); } 100% { transform: scale(1); } }
+  .entra { animation: itemEntra .42s var(--suave) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+  .item.resalta { animation: itemEntra .42s var(--suave) backwards, resalta .9s ease-out .3s; }
+  .item.late .badge { animation: pop .38s var(--rebote); }
+  .item.sale { animation: itemSale .26s ease-in forwards; pointer-events: none; }
+
+  /* Pestañas Hoy / En espera / Todos: una píldora que se desliza a la elegida. */
+  .tabs { position: relative; gap: 0; padding: 3px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; }
+  .tabs::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3);
+    border-radius: 999px; background: var(--ink); transform: translateX(calc(var(--t, 0) * 100%));
+    transition: transform .38s var(--suave); }
+  .tab, .tab[aria-pressed="true"] { position: relative; z-index: 1; background: transparent; border-color: transparent; transition: color .3s; }
+  .tab[aria-pressed="true"] { color: var(--bg); }
+
+  /* Números de arriba: cuando cambian, la tarjetita late. */
+  .stat.late { animation: pop .45s var(--rebote); }
+
+  /* Botones: se "hunden" un poquito al tocarlos. */
+  button { transition: transform .14s ease, background-color .25s, color .25s, border-color .25s, opacity .2s; }
+  button:active:not(:disabled):not(.cuerpo) { transform: scale(.96); }
+  .cuerpo:active { opacity: .65; }
+  .fab:active { transform: scale(.97); }
+  .chip span, .sino span { transition: background-color .2s, color .2s, border-color .2s; }
+  .chip input:checked + span, .sino input:checked + span { animation: pop .3s var(--rebote); }
+
+  /* Carteles y mensajes */
+  .aviso:not([hidden]) { animation: subirSuave .4s var(--suave) backwards; }
+  .toast { transition: opacity .25s, transform .4s var(--rebote); }
+  header { transition: box-shadow .25s; }
+  header.con-sombra { box-shadow: 0 6px 18px rgba(20, 10, 15, .08); }
+
+  /* Reducir movimiento (accesibilidad): sin animaciones. */
+  @media (prefers-reduced-motion: reduce) {
+    .intro { display: none; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important;
+      animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body class="con-intro">
+
+<!-- Animación de entrada (se saca sola al segundo) -->
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="logo">
+    <svg viewBox="0 0 100 100"><rect class="caja-logo" x="2" y="2" width="96" height="96" rx="26"/><path class="tilde" pathLength="100" d="M27 52 L44 69 L74 35"/></svg>
+    <div class="nombre-intro">Tiky</div>
+  </div>
+</div>
+
+<!-- Pantalla para conectar el celu con la planilla de un local -->
+<section class="conectar" id="conectar" hidden>
+  <div class="caja">
+    <form id="formConectar" novalidate>
+      <p class="marca">✓ Tiky</p>
+      <h2>Conectar local</h2>
+      <p class="ayuda">Pegá el link que te pasaron para este local.</p>
+      <label>Link del local<input name="link" autocomplete="off" placeholder="https://…"></label>
+      <p class="error" id="conectarError" hidden>Ese link no parece correcto. Revisalo y probá de nuevo.</p>
+      <button type="submit" class="pri ancho">Conectar</button>
+    </form>
+    <p class="separador">o</p>
+    <button class="sec ancho" id="btnSoloCelu">Usar solo en este celu<br><small>Privado: sin planilla, los datos no salen del celu</small></button>
+    <button class="sec ancho opcion-nube" id="btnCrearNegocio">Crear mi negocio con equipo<br><small>Sumás a tus empleados con un QR · todo cifrado 🔒</small></button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button class="link" id="btnEntrarNegocio">Ya tengo mi negocio: entrar</button><span id="sepEntrar"> ·</span>
+      <button class="link" id="btnDemo">Solo quiero probar (demo)</button>
+    </p>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <div class="demo" id="demo" hidden>Modo demo: datos de prueba. Se borran al cerrar, hasta 15 registros y sin descargas.</div>
+  <header>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1 id="negocio">Conectando…</h1>
+          <p class="estado" id="estado"></p>
+          <p class="quien" id="quien" hidden></p>
+        </div>
+        <div class="botones">
+          <button class="icono" id="btnTema" aria-label="Cambiar entre modo claro y noche" title="Modo claro / noche">🌓</button>
+          <button class="icono" id="btnActualizar" aria-label="Actualizar" title="Actualizar">↻</button>
+        </div>
+      </div>
+      <div class="resumen">
+        <div class="stat"><span>Cobrado hoy</span><b id="totalHoy">—</b><small id="esperaHoy"></small></div>
+        <div class="stat"><span id="lblHoy">Clientas hoy</span><b id="nHoy">—</b></div>
+        <div class="stat espera"><span>En espera</span><b id="nEspera">—</b></div>
+      </div>
+      <div class="tabs" role="group" aria-label="Filtro">
+        <button class="tab" data-filtro="hoy" aria-pressed="true">Hoy</button>
+        <button class="tab" data-filtro="espera" aria-pressed="false">En espera</button>
+        <button class="tab" data-filtro="todos" aria-pressed="false">Todos</button>
+      </div>
+      <input id="buscar" class="buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off">
+    </div>
+  </header>
+
+  <div class="aviso nueva" id="avisoVersion" role="status" hidden></div>
+  <div class="aviso" id="avisoLicencia" hidden></div>
+
+  <main class="wrap" id="lista"></main>
+
+  <footer class="pie wrap">
+    <button class="sec excel" id="btnEquipo" hidden>👥 Equipo y sueldos</button>
+    <button class="sec excel" id="btnExcel">⬇ Descargar Excel o PDF</button>
+    <div class="celu" id="accionesCelu" hidden>
+      <button class="sec" id="btnCopia">💾 Guardar copia</button>
+      <button class="sec" id="btnAbrirCopia">📂 Abrir copia</button>
+      <button class="sec" id="btnAjustes">⚙ Ajustes</button>
+      <input type="file" id="archivoCopia" hidden>
+    </div>
+    <div class="celu dos-botones" id="accionesNube" hidden>
+      <button class="sec" id="btnAjustesNube">⚙ Ajustes</button>
+      <button class="sec" id="btnVerCodigo">🔑 Código de recuperación</button>
+    </div>
+    <p id="ultima"></p>
+    <p id="infoLicencia" hidden></p>
+    <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
+    <button class="link" id="btnCambiar">Cambiar de local</button> ·
+    <button class="link" id="btnSalir">Cerrar sesión</button>
+    <p class="version" id="version"></p>
+  </footer>
+
+  <button class="fab" id="btnNueva">+ Agregar clienta</button>
+</div>
+
+<dialog id="dlg">
+  <form id="form" novalidate>
+    <h2 id="dlgTitulo">Agregar clienta</h2>
+    <div class="dos">
+      <label>Nombre<input name="nombre" autocomplete="off" autocapitalize="words"></label>
+      <label>Apellido<input name="apellido" autocomplete="off" autocapitalize="words"></label>
+    </div>
+    <div class="dos">
+      <label>Fecha<input name="fecha" type="date"></label>
+      <label>Monto<input name="monto" inputmode="decimal" placeholder="0"></label>
+    </div>
+    <fieldset>
+      <legend>¿Con qué abonó?</legend>
+      <div class="chips" id="medios"></div>
+    </fieldset>
+    <fieldset id="campoAtendio" hidden>
+      <legend>¿Quién atendió?</legend>
+      <div class="chips" id="atendio"></div>
+    </fieldset>
+    <fieldset>
+      <legend>¿Mostró comprobante?</legend>
+      <div class="sino">
+        <label class="si"><input type="radio" name="comprobante" value="si"><span>Sí</span></label>
+        <label class="no"><input type="radio" name="comprobante" value="no"><span>No, queda en espera<small class="ayuda-espera">Se suma al cobrado cuando lo muestre</small></span></label>
+      </div>
+    </fieldset>
+    <p class="error" id="formError" hidden></p>
+    <div class="acciones">
+      <button type="button" class="sec" id="btnCancelar">Cancelar</button>
+      <button type="submit" class="pri">Guardar</button>
+    </div>
+    <button type="button" class="borrar" id="btnEliminar" hidden>Eliminar registro</button>
+  </form>
+</dialog>
+
+<dialog id="dlgPin">
+  <form id="formPin" novalidate>
+    <h2>Ingresá el PIN</h2>
+    <p class="ayuda">Se pide una sola vez en este celular. Si trabajás en un local con equipo, poné <b>tu</b> PIN.</p>
+    <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <p class="error" id="pinError" hidden>PIN incorrecto.</p>
+    <button type="submit" class="pri ancho">Entrar</button>
+  </form>
+</dialog>
+
+<dialog id="dlgActivar">
+  <form id="formActivar" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2>Activá tu Tiky</h2>
+    <p class="ayuda">Escribí el código que te pasaron (por ejemplo TKY-K7M3-Q9PX). Necesitás internet solo esta vez.</p>
+    <label>Código de activación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <p class="error" id="activarError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnActivar">Activar</button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button type="button" class="link" id="btnActivarDemo">Probar la demo</button> ·
+      <button type="button" class="link" id="btnActivarSalir">Volver</button>
+    </p>
+  </form>
+</dialog>
+
+<dialog id="dlgAjustes">
+  <form id="formAjustes" novalidate>
+    <h2>Ajustes del negocio</h2>
+    <p class="ayuda">Se guardan solo en este celu.</p>
+    <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
+    <p class="ayuda" id="notaNegocio" hidden>El nombre viene con tu código de activación.</p>
+    <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
+    <div class="dos">
+      <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
+      <label>Moneda<input name="moneda" placeholder="$" autocomplete="off"></label>
+    </div>
+    <fieldset class="bloque-pin">
+      <legend>🔒 PIN para abrir la app (opcional)</legend>
+      <p class="ayuda" id="estadoPinApp"></p>
+      <label><span id="lblPinApp">PIN (de 4 a 8 números)</span><input name="pinApp" type="password" inputmode="numeric" autocomplete="new-password"></label>
+      <label class="tilde-check" id="filaSacarPin" hidden><input type="checkbox" name="sacarPin"> Sacar el PIN</label>
+    </fieldset>
+    <p class="error" id="ajustesError" hidden></p>
+    <div class="acciones">
+      <button type="button" class="sec" id="btnAjustesCancelar">Cancelar</button>
+      <button type="submit" class="pri">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Tiky Equipo (en la nube, cifrado): crear el negocio o entrar con la cuenta de la dueña -->
+<dialog id="dlgCuenta">
+  <form id="formCuenta" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2 id="cuentaTitulo">Crear mi negocio</h2>
+    <p class="ayuda" id="cuentaAyuda"></p>
+    <label id="filaNegocio">Nombre del negocio<input name="negocio" autocomplete="organization" placeholder="Ej: Uñas Caro"></label>
+    <label>Tu mail<input name="mail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false"></label>
+    <label>Contraseña<input name="clave" type="password" autocomplete="current-password" placeholder="Mínimo 6 letras o números"></label>
+    <p class="error" id="cuentaError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnCuentaOk">Crear</button>
+    <p style="text-align:center;margin:14px 0 0">
+      <button type="button" class="link" id="btnOlvideClave" hidden>Me olvidé la contraseña</button>
+      <button type="button" class="link cancelar" id="btnCuentaCancelar">Volver</button>
+    </p>
+  </form>
+</dialog>
+
+<!-- El código de recuperación: la llave de repuesto del negocio -->
+<dialog id="dlgCodigo">
+  <form id="formCodigo" novalidate>
+    <p class="marca">🔑 Tiky</p>
+    <h2 id="codigoTitulo">Tu código de recuperación</h2>
+    <div id="codigoMostrar">
+      <p class="ayuda">Es la <b>llave de tus datos</b>: todo se guarda cifrado con esta llave y <b>nadie más la tiene, ni Tiky</b>. La vas a necesitar si cambiás de celu. <b>Si la perdés y perdés el celu, tus datos no se pueden recuperar.</b></p>
+      <p class="codigo-grande" id="codigoTexto"></p>
+      <div class="celu dos-botones">
+        <button type="button" class="sec" id="btnCopiarCodigo">📋 Copiar</button>
+        <button type="button" class="sec" id="btnCompartirCodigo">💬 Mandármelo</button>
+      </div>
+      <label class="tilde-check" id="filaYaGuarde"><input type="checkbox" name="yaGuarde"> Ya lo guardé en un lugar seguro</label>
+    </div>
+    <div id="codigoPedir" hidden>
+      <p class="ayuda">Para ver tus datos en este celu, escribí tu <b>código de recuperación</b> (el que guardaste cuando creaste el negocio, tipo <b>ABCD-EFGH-…</b>). También lo podés ver en tu otro celu: abajo de todo, <b>🔑 Código de recuperación</b>.</p>
+      <label>Código de recuperación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    </div>
+    <p class="error" id="codigoError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnCodigoOk">Listo</button>
+  </form>
+</dialog>
+
+<dialog id="dlgBloqueo">
+  <form id="formBloqueo" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2>Ingresá tu PIN</h2>
+    <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+    <p class="error" id="bloqueoError" hidden></p>
+    <button type="submit" class="pri ancho">Entrar</button>
+    <p style="text-align:center;margin:14px 0 0"><button type="button" class="link" id="btnOlvidePin">Me olvidé el PIN</button></p>
+    <div id="olvidePin" hidden>
+      <p class="ayuda" style="margin:10px 0 12px">Escribí tu código de activación (el que te pasaron cuando te instalaron Tiky). Se saca el PIN y entrás con todos tus datos.</p>
+      <label>Código de activación<input name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <button type="button" class="sec ancho" id="btnSacarConCodigo">Sacar el PIN</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgEquipo">
+  <form novalidate>
+    <h2>👥 Equipo y sueldos</h2>
+    <div class="chips" id="equipoPeriodo">
+      <label class="chip"><input type="radio" name="periodoEquipo" value="este" checked><span id="lblEquipoEste">Este mes</span></label>
+      <label class="chip"><input type="radio" name="periodoEquipo" value="pasado"><span id="lblEquipoPasado">Mes pasado</span></label>
+    </div>
+    <div id="equipoTabla"></div>
+    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian en la hoja <b>Equipo</b> de la planilla. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
+    <button type="button" class="sec ancho" id="btnEquipoCerrar">Cerrar</button>
+  </form>
+</dialog>
+
+<dialog id="dlgExcel">
+  <form novalidate>
+    <h2>Descargar</h2>
+    <fieldset>
+      <legend>Formato</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="formato" value="xlsx" checked><span>Excel (para la contadora)</span></label>
+        <label class="chip"><input type="radio" name="formato" value="pdf"><span>PDF (resumen para mandar o imprimir)</span></label>
+      </div>
+    </fieldset>
+    <p class="ayuda" style="margin-top:0">¿Qué registros querés bajar?</p>
+    <div class="opciones">
+      <button type="button" class="sec ancho" data-periodo="este">Este mes</button>
+      <button type="button" class="sec ancho" data-periodo="pasado">Mes pasado</button>
+      <button type="button" class="sec ancho" data-periodo="todo">Todo</button>
+    </div>
+    <button type="button" class="link cancelar" id="btnExcelCancelar">Cancelar</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+
+  // PRUEBA = true: página para probar cambios de diseño. Abre siempre la demo y no toca nada de la
+  // app de verdad (ni el local recordado, ni los avisos de versión). En index.html va en false.
+  const PRUEBA = true;
+
+  /* ---------- Movimiento ---------- */
+  const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // La animación de entrada se saca sola. Después, la app ya no espera al logo.
+  setTimeout(() => { const i = $('#intro'); if (i) i.remove(); document.body.classList.remove('con-intro'); }, 1500);
+
+  // Los menús (dialog) bajan antes de cerrarse, en vez de desaparecer de golpe.
+  (function () {
+    const cerrar = HTMLDialogElement.prototype.close, abrir = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.close = function (v) {
+      if (!this.open || sinMovimiento()) return cerrar.call(this, v);
+      if (this._cerrando) return;
+      this.classList.add('cerrando');
+      this._cerrando = setTimeout(() => { this._cerrando = null; this.classList.remove('cerrando'); cerrar.call(this, v); }, 190);
+    };
+    HTMLDialogElement.prototype.showModal = function () {
+      // Si se vuelve a abrir mientras bajaba, se queda abierto.
+      if (this._cerrando) { clearTimeout(this._cerrando); this._cerrando = null; this.classList.remove('cerrando'); return; }
+      if (!this.open) abrir.call(this);
+    };
+  })();
+
+  /* =========================================================
+     Datos guardados en el celu (para funcionar sin internet)
+     ========================================================= */
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
+  // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
+  const VERSION = '4.9';
+  // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
+  const NOVEDADES = 'Tildá ahora se llama Tiky: es la misma app, con todos tus datos. Y si la usás solo en este celu, ahora podés ponerle un PIN para abrirla, desde ⚙ Ajustes.';
+
+  // Link /exec de tu planilla "Licencias Tiky". Vacío = "Tiky Solo" se usa sin código de activación.
+  let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
+
+  const MEDIOS_DEF = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Tarjeta'];
+  const CONFIG_DEF = { negocio: '', medios: MEDIOS_DEF, moneda: '$', persona: 'Clienta' };
+
+  const S = {
+    local: null,      // código del local (la implementación de Apps Script) o 'demo'
+    pin: '',
+    config: CONFIG_DEF,
+    base: [],         // registros como estaban en la planilla en la última sincronización
+    outbox: [],       // cambios hechos en el celu que todavía no subieron a la planilla
+    regs: [],         // base + cambios pendientes = lo que se ve en pantalla
+    ultimaSync: 0,
+    necesitaPin: false, // la planilla pidió PIN y todavía no lo pusieron
+    ultimaCopia: 0,     // modo "solo en este celu": cuándo se guardó la última copia de seguridad
+    licencia: null,     // modo "solo en este celu": { codigo, negocio, vence, estado, motivo, verificada }
+    nube: null,         // Tiky Equipo en la nube: { uid, mail, codigo (llave del negocio), marcas }
+    estado: '', errorMsg: '',
+    filtro: 'hoy', q: '', editId: null,
+  };
+
+  const clave = n => 'g:' + S.local + ':' + n;
+  // Modo "solo en este celu": sin planilla, los datos no salen del teléfono.
+  const soloCelu = () => S.local === 'celu';
+  const copiaVieja = () => S.regs.length > 0 && (!S.ultimaCopia || Date.now() - S.ultimaCopia > 7 * 864e5);
+  // Locales con equipo: cada uno entra con su PIN. El empleado/a ve solo lo suyo; el dueño/a, todo.
+  // (Con una planilla vieja, sin hoja Equipo, no llega "rol" y todo funciona como antes.)
+  const esEmpleado = () => S.config.rol === 'empleado';
+  const hayEquipo = () => !esEmpleado() && Array.isArray(S.config.equipo) && S.config.equipo.length > 0;
+  const duenoNombre = () => String(S.config.yo || '').trim() || 'Dueño/a';
+  const claveNombre = s => norm(String(s || '').trim()).replace(/\s+/g, ' ');
+  // Hora de la venta: la que guarda la planilla, o la del celu si todavía no subió.
+  function horaDe(r) {
+    if (r.hora) return r.hora;
+    const d = r.creado ? new Date(r.creado) : null;
+    return d && !isNaN(d) ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
+  }
+  function leerDelCelu() {
+    if (S.local === 'demo') { // el demo no guarda nada en el celu: siempre arranca de cero
+      Object.assign(S, { pin: '', config: CONFIG_DEF, base: [], outbox: [], ultimaSync: 0, necesitaPin: false, ultimaCopia: 0, licencia: null });
+      planillaDemo = null;
+      recalcular();
+      return;
+    }
+    S.pin = LS.get(clave('pin'), '');
+    S.config = LS.get(clave('config'), CONFIG_DEF);
+    S.base = LS.get(clave('base'), []);
+    S.outbox = LS.get(clave('outbox'), []);
+    S.ultimaSync = LS.get(clave('ultimaSync'), 0);
+    S.necesitaPin = LS.get(clave('necesitaPin'), false);
+    S.ultimaCopia = LS.get(clave('ultimaCopia'), 0);
+    S.licencia = LS.get(clave('licencia'), null);
+    S.nube = LS.get(clave('nube'), null);
+    recalcular();
+  }
+  function guardarEnCelu() {
+    if (S.local === 'demo') return; // el demo no guarda nada en el celu
+    LS.set(clave('pin'), S.pin); LS.set(clave('config'), S.config); LS.set(clave('base'), S.base);
+    LS.set(clave('outbox'), S.outbox); LS.set(clave('ultimaSync'), S.ultimaSync);
+    LS.set(clave('necesitaPin'), S.necesitaPin); LS.set(clave('ultimaCopia'), S.ultimaCopia);
+    LS.set(clave('licencia'), S.licencia);
+    if (S.local === 'nube') LS.set(clave('nube'), S.nube);
+  }
+
+  // Aplica un cambio a una lista de registros (se usa en el celu y en el demo).
+  function aplicar(regs, op) {
+    const i = regs.findIndex(x => x.id === (op.t === 'guardar' ? op.r.id : op.id));
+    if (op.t === 'guardar') { if (i >= 0) regs[i] = Object.assign({}, op.r); else regs.push(Object.assign({}, op.r)); }
+    else if (op.t === 'comprobante') { if (i >= 0) regs[i].comprobante = op.si; }
+    else if (op.t === 'eliminar') { if (i >= 0) regs.splice(i, 1); }
+  }
+  function recalcular() {
+    // Ignora registros sin nombre (filas vacías o borradas a mano en la planilla).
+    S.regs = S.base.filter(r => r && r.id && String(r.nombre || '').trim()).map(r => Object.assign({}, r));
+    S.outbox.forEach(op => aplicar(S.regs, op));
+  }
+
+  /* =========================================================
+     Conexión con la planilla (Apps Script)
+     ========================================================= */
+  async function pedirAPlanilla(accion, args) {
+    if (S.local === 'demo') return demo(accion, args);
+    if (S.local === 'nube') return sincronizarNube(args[0] || []);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 25000);
+    let res;
+    try {
+      res = await fetch(`https://script.google.com/macros/s/${S.local}/exec`, {
+        method: 'POST',
+        body: JSON.stringify({ accion, pin: S.pin, args }),
+        signal: ctrl.signal,
+      });
+    } catch (e) {
+      throw Object.assign(new Error(navigator.onLine ? 'No se pudo conectar' : 'Sin conexión'), { red: true });
+    } finally { clearTimeout(t); }
+    let j;
+    try { j = await res.json(); }
+    catch (e) { throw new Error('La planilla no respondió bien (¿la implementación está en "Cualquier usuario"?)'); }
+    if (!j.ok) throw Object.assign(new Error(j.error), { pin: String(j.error).includes('PIN_INCORRECTO') });
+    return j.data;
+  }
+
+  // Demo: una VIDRIERA para mostrar la app. Arranca con clientas de ejemplo, no guarda nada en el
+  // celu (se borra al cerrar), tiene tope de registros y no descarga archivos. Así no sirve como
+  // "Tiky gratis" para quien no paga.
+  const DEMO_MAX = 15;
+  let planillaDemo = null;
+  function datosDemo() {
+    const h = new Date();
+    const dia = n => isoDe(new Date(h.getFullYear(), h.getMonth(), h.getDate() - n));
+    return [
+      { id: 'demo4', nombre: 'Carla', apellido: 'Díaz', fecha: dia(2), monto: 11000, medio: 'Transferencia', comprobante: true, atendio: 'Pedro', hora: '17:10' },
+      { id: 'demo3', nombre: 'Sofía', apellido: 'Ruiz', fecha: dia(1), monto: 15000, medio: 'Mercado Pago', comprobante: true, atendio: 'Juli', hora: '11:30' },
+      { id: 'demo2', nombre: 'Martina', apellido: 'Gómez', fecha: dia(0), monto: 9000, medio: 'Efectivo', comprobante: true, atendio: 'Caro', hora: '10:15' },
+      { id: 'demo1', nombre: 'Lucía', apellido: 'Pérez', fecha: dia(0), monto: 12500, medio: 'Transferencia', comprobante: false, atendio: 'Pedro', hora: '12:40' },
+    ];
+  }
+  // El demo muestra un local con equipo, para que se vea el panel del dueño/a.
+  const CONFIG_DEMO = Object.assign({}, CONFIG_DEF, {
+    negocio: 'Salón de prueba', rol: 'dueno', yo: 'Caro',
+    equipo: [{ nombre: 'Pedro', fijo: 0, comision: 40, porVenta: 0 }, { nombre: 'Juli', fijo: 0, comision: 0, porVenta: 5000 }],
+  });
+  function demo(accion, [ops]) {
+    if (!navigator.onLine) return Promise.reject(Object.assign(new Error('Sin conexión'), { red: true }));
+    return new Promise(ok => setTimeout(() => {
+      if (!planillaDemo) planillaDemo = datosDemo();
+      (ops || []).forEach(op => aplicar(planillaDemo, op));
+      ok({ config: CONFIG_DEMO, registros: planillaDemo.map(r => Object.assign({}, r)), errores: [] });
+    }, 400));
+  }
+
+  /* =========================================================
+     Tiky Equipo en la nube (Firebase), con CIFRADO DE PUNTA A PUNTA
+     - Todo lo del negocio se cifra EN EL CELU (AES-GCM) con la llave del negocio, que sale del
+       "código de recuperación". En el servidor solo queda texto ilegible: ni Tiky lo puede leer.
+     - Cada negocio se identifica con la cuenta (uid) de su dueña. Permisos: firebase/firestore.rules.
+     - Funciona igual que con la planilla: el celu guarda todo y los cambios pendientes, y al
+       sincronizar sube lo que cambió y baja solo lo nuevo de los demás celus.
+     ========================================================= */
+  // Datos públicos del proyecto (no son secretos: lo que protege es el cifrado y las reglas).
+  const FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyAWEiuvY-gFHbBU43ONGfPplEF9rvgf1fg',
+    authDomain: 'tiky-4f5bc.firebaseapp.com',
+    projectId: 'tiky-4f5bc',
+    storageBucket: 'tiky-4f5bc.firebasestorage.app',
+    messagingSenderId: '866183210373',
+    appId: '1:866183210373:web:62fbad236fc4e7ca4f50ec',
+  };
+  const FIREBASE_VERSION = '10.14.1';
+  const NUBE_LISTA = false; // true cuando Tiky Equipo en la nube esté terminado y probado (se muestra en la app oficial)
+  const esNube = () => S.local === 'nube';
+  const errorRed = m => Object.assign(new Error(m || (navigator.onLine ? 'No se pudo conectar' : 'Sin conexión')), { red: true });
+
+  // Firebase se descarga recién cuando hace falta (Tiky Solo y el demo no lo cargan nunca).
+  let fb = null;
+  async function cargarFirebase() {
+    if (fb) return fb;
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/`;
+    let m;
+    try { m = await Promise.all(['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map(f => import(base + f))); }
+    catch (e) { throw errorRed(); }
+    const [A, U, F] = m;
+    const app = A.initializeApp(FIREBASE_CONFIG);
+    fb = { U, F, auth: U.getAuth(app), db: F.getFirestore(app) };
+    fb.auth.languageCode = 'es'; // el mail de "olvidé mi contraseña" llega en castellano
+    return fb;
+  }
+  // Si Firebase no contesta (internet que va y viene), no se queda colgado: se reintenta después.
+  const conTiempo = (p, ms = 20000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(errorRed('No se pudo conectar')), ms))]);
+  function errorNube(e) {
+    if (e && (e.red || e.sesion || e.llave)) return e;
+    const c = (e && e.code) || '';
+    if (/unavailable|deadline|network/.test(c)) return errorRed();
+    if (/unauthenticated/.test(c)) return Object.assign(new Error('Tenés que volver a entrar'), { sesion: true });
+    if (/permission-denied/.test(c)) return new Error('Tiky no te dejó hacer eso (¿te dieron de baja?)');
+    return new Error('Error de Tiky: ' + (c || (e && e.message) || 'desconocido'));
+  }
+  function msgCuenta(e) {
+    const c = (e && e.code) || '';
+    return {
+      'auth/email-already-in-use': 'Ese mail ya tiene una cuenta. Tocá "Ya tengo mi negocio: entrar".',
+      'auth/invalid-email': 'Ese mail no es válido.',
+      'auth/missing-email': 'Poné tu mail.',
+      'auth/weak-password': 'La contraseña tiene que tener al menos 6 letras o números.',
+      'auth/invalid-credential': 'Mail o contraseña incorrectos.',
+      'auth/wrong-password': 'Mail o contraseña incorrectos.',
+      'auth/user-not-found': 'No hay ninguna cuenta con ese mail.',
+      'auth/too-many-requests': 'Demasiados intentos. Esperá unos minutos y probá de nuevo.',
+      'auth/network-request-failed': 'Sin conexión: para esto necesitás internet.',
+    }[c] || (e && e.red ? e.message : 'No se pudo: ' + (c || (e && e.message) || 'error desconocido'));
+  }
+
+  /* ---------- La llave del negocio ----------
+     Código de recuperación: 20 letras/números al azar (100 bits) → llave AES-256 (HKDF).
+     Sin letras que se confundan (no hay 0/O ni 1/I). */
+  const ALFABETO_LLAVE = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function nuevoCodigoLlave() {
+    const b = crypto.getRandomValues(new Uint8Array(20));
+    return [...b].map(x => ALFABETO_LLAVE[x & 31]).join('').match(/.{4}/g).join('-');
+  }
+  const limpiarCodigoLlave = c => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const codigoLlaveValido = c => new RegExp(`^[${ALFABETO_LLAVE}]{20}$`).test(limpiarCodigoLlave(c));
+  const lindoCodigoLlave = c => limpiarCodigoLlave(c).match(/.{1,4}/g).join('-');
+  async function llaveDesdeCodigo(codigo) {
+    const enc = new TextEncoder();
+    const base = await crypto.subtle.importKey('raw', enc.encode(limpiarCodigoLlave(codigo)), 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('tiky-equipo-v1'), info: enc.encode('datos') },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  const aB64 = b => { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+  const deB64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  async function cifrar(llave, obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify(obj))));
+    const todo = new Uint8Array(12 + ct.length); todo.set(iv); todo.set(ct, 12);
+    return aB64(todo);
+  }
+  async function descifrar(llave, txt) {
+    const b = deB64(txt);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, llave, b.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  let llaveNube = null, llaveNubeDe = '';
+  async function llaveActual() {
+    if (!llaveNube || llaveNubeDe !== S.nube.codigo) { llaveNube = await llaveDesdeCodigo(S.nube.codigo); llaveNubeDe = S.nube.codigo; }
+    return llaveNube;
+  }
+  // ¿Este código abre este negocio? (se prueba con un dato de control guardado al crearlo)
+  async function codigoAbre(codigo, verificador) {
+    try { const v = await descifrar(await llaveDesdeCodigo(codigo), verificador); return !!(v && v.tiky); }
+    catch (e) { return false; }
+  }
+
+  /* ---------- Cuenta de la dueña ---------- */
+  async function crearNegocioNube(nombre, mail, clave) {
+    const { U, F, auth, db } = await cargarFirebase();
+    let cred;
+    try { cred = await conTiempo(U.createUserWithEmailAndPassword(auth, mail, clave)); }
+    catch (e) { throw new Error(msgCuenta(e)); }
+    const n = cred.user.uid, codigo = nuevoCodigoLlave(), k = await llaveDesdeCodigo(codigo);
+    const ahora = F.serverTimestamp();
+    const config = { negocio: nombre, medios: MEDIOS_DEF, moneda: '$', persona: 'Clienta' };
+    try {
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n), { nombre: await cifrar(k, nombre), verificador: await cifrar(k, { tiky: 1 }), creado: ahora }));
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'miembros', n), { rol: 'dueno', estado: 'activo', nombre: await cifrar(k, 'Dueño/a'), creado: ahora }));
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, config), actualizado: ahora, borrado: false }));
+    } catch (e) { throw errorNube(e); }
+    return { nube: { uid: n, mail, codigo, marcas: {} }, config };
+  }
+  async function entrarNube(mail, clave) {
+    const { U, F, auth, db } = await cargarFirebase();
+    let cred;
+    try { cred = await conTiempo(U.signInWithEmailAndPassword(auth, mail, clave)); }
+    catch (e) { throw new Error(msgCuenta(e)); }
+    const n = cred.user.uid;
+    let neg;
+    try { neg = await conTiempo(F.getDoc(F.doc(db, 'negocios', n))); } catch (e) { throw errorNube(e); }
+    if (!neg.exists()) { await U.signOut(auth); throw new Error('Esa cuenta no tiene un negocio creado. Tocá "Crear mi negocio con equipo".'); }
+    return { uid: n, mail, verificador: neg.data().verificador };
+  }
+  async function verificadorNube() {
+    const { F, db } = await cargarFirebase();
+    try { return (await conTiempo(F.getDoc(F.doc(db, 'negocios', S.nube.uid)))).data().verificador; } catch (e) { throw errorNube(e); }
+  }
+  async function usuarioNube() {
+    const { auth } = await cargarFirebase();
+    if (auth.authStateReady) await conTiempo(auth.authStateReady(), 10000).catch(() => {});
+    return auth.currentUser;
+  }
+
+  /* ---------- Sincronizar ---------- */
+  // Lo que se guarda de cada venta (cifrado). "id" va aparte, como nombre del documento.
+  const paraSubir = r => ({ nombre: r.nombre, apellido: r.apellido, fecha: r.fecha, monto: r.monto, medio: r.medio,
+    comprobante: !!r.comprobante, creado: r.creado, atendio: r.atendio });
+  async function sincronizarNube(ops) {
+    if (!S.nube || !S.nube.uid) throw Object.assign(new Error('Tenés que entrar'), { sesion: true });
+    if (!S.nube.codigo) throw Object.assign(new Error('Falta el código de recuperación'), { llave: true });
+    if (!navigator.onLine) throw errorRed('Sin conexión');
+    const { F, db } = await cargarFirebase();
+    const u = await usuarioNube();
+    if (!u || u.uid !== S.nube.uid) throw Object.assign(new Error('Tenés que volver a entrar'), { sesion: true });
+    const k = await llaveActual(), n = S.nube.uid, yo = u.uid;
+    const ventas = (...id) => ['negocios', n, 'miembros', yo, 'ventas', ...id];
+    const ahora = () => F.serverTimestamp();
+    const errores = [];
+    try {
+      // 1) Subir. De cada registro tocado se sube cómo quedó: reenviar no duplica nada.
+      const tocados = new Set();
+      ops.forEach(op => { if (op.t === 'guardar') tocados.add(op.r.id); else if (op.id) tocados.add(op.id); });
+      for (const id of tocados) {
+        const r = S.regs.find(x => x.id === id);
+        await conTiempo(F.setDoc(F.doc(db, ...ventas(id)), r
+          ? { datos: await cifrar(k, paraSubir(r)), actualizado: ahora(), borrado: false }
+          : { datos: null, actualizado: ahora(), borrado: true })); // borrado: queda la marca, así los otros celus se enteran
+      }
+      if (ops.some(op => op.t === 'config')) {
+        const c = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona };
+        await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, c), actualizado: ahora(), borrado: false }));
+      }
+
+      // 2) Bajar solo lo que cambió desde la última vez.
+      const mapa = new Map(S.base.map(r => [r.id, r]));
+      const marcas = Object.assign({}, S.nube.marcas);
+      const q = F.query(F.collection(db, ...ventas()), F.where('actualizado', '>=', F.Timestamp.fromMillis(marcas[yo] || 0)), F.orderBy('actualizado'));
+      const snap = await conTiempo(F.getDocs(q));
+      for (const d of snap.docs) {
+        const v = d.data();
+        if (v.actualizado) marcas[yo] = Math.max(marcas[yo] || 0, v.actualizado.toMillis());
+        if (v.borrado || !v.datos) { mapa.delete(d.id); continue; }
+        try { mapa.set(d.id, Object.assign(await descifrar(k, v.datos), { id: d.id })); }
+        catch (e) { errores.push('Hay un registro que no se pudo abrir (¿otro código de recuperación?)'); }
+      }
+      // 3) Ajustes del negocio.
+      let config = S.config;
+      const c = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'config', 'general')));
+      if (c.exists() && c.data().datos) config = Object.assign({}, CONFIG_DEF, await descifrar(k, c.data().datos));
+      S.nube.marcas = marcas;
+      return { config, registros: [...mapa.values()], errores };
+    } catch (e) { throw errorNube(e); }
+  }
+
+  // Sube los cambios pendientes y trae lo último de la planilla.
+  let enCurso = null, repetir = false;
+  async function sincronizar() {
+    if (!S.local || soloCelu()) return;
+    // Si la planilla pidió PIN y no lo pusieron, no insistir: cada intento fallido suma para el
+    // bloqueo de 15 minutos, y eso dejaría sin app a todos los celus del local.
+    if (S.necesitaPin && !S.pin) { S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pintarEstado(); pedirPin(); return; }
+    if (enCurso) { repetir = true; return enCurso; }
+    enCurso = (async () => {
+      const local = S.local;
+      const ops = S.outbox.slice();
+      S.estado = 'subiendo'; pintarEstado();
+      try {
+        const d = await pedirAPlanilla('sincronizar', [ops]);
+        // Si cambiaron de local mientras tanto, esta respuesta es del otro: se descarta
+        // (sus cambios quedaron guardados y se reenvían al volver, sin duplicarse).
+        if (S.local !== local) return;
+        S.outbox = S.outbox.slice(ops.length); // los cambios hechos mientras tanto quedan para la próxima
+        S.base = d.registros; S.config = d.config; S.ultimaSync = Date.now();
+        S.necesitaPin = false; S.estado = 'ok'; S.errorMsg = '';
+        recalcular(); guardarEnCelu(); render();
+        if (d.errores && d.errores.length) toast('Algunos cambios no se guardaron: ' + d.errores.join(' · '), true);
+      } catch (e) {
+        if (S.local !== local) return;
+        if (e.pin) { S.necesitaPin = true; S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
+        else if (e.sesion) { S.estado = 'error'; S.errorMsg = 'Tenés que volver a entrar'; abrirCuenta('entrar', S.nube && S.nube.mail); }
+        else if (e.llave) { S.estado = 'error'; S.errorMsg = 'Falta el código de recuperación'; pedirCodigoLlave(); }
+        else if (e.red) { S.estado = 'offline'; S.errorMsg = e.message; }
+        else { S.estado = 'error'; S.errorMsg = e.message; }
+      }
+      pintarEstado();
+    })();
+    await enCurso;
+    enCurso = null;
+    if (repetir) { repetir = false; return sincronizar(); }
+  }
+
+  // Todo cambio se guarda primero en el celu y después se intenta subir.
+  const MSG_TOPE_DEMO = `En la demo podés cargar hasta ${DEMO_MAX} registros. Para usarla de verdad, pedí tu Tiky.`;
+  const topeDemo = op => S.local === 'demo' && (!op || (op.t === 'guardar' && !S.regs.some(x => x.id === op.r.id)))
+    && S.regs.length >= DEMO_MAX;
+
+  // Devuelve false si no se pudo (licencia vencida, tope del demo): así no se muestra "Guardado ✓" de mentira.
+  function cambio(op) {
+    if (!puedeCargar()) { toast(msgLicencia(), true); return false; }
+    if (topeDemo(op)) { toast(MSG_TOPE_DEMO, true); return false; }
+    if (soloCelu()) { // sin planilla: se guarda directo en el celu
+      aplicar(S.base, op); recalcular(); guardarEnCelu(); render(); pintarEstado();
+      return true;
+    }
+    S.outbox.push(op);
+    recalcular(); guardarEnCelu(); render(); pintarEstado();
+    sincronizar();
+    return true;
+  }
+
+  /* =========================================================
+     Utilidades
+     ========================================================= */
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const numEntero = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+  const numDecimal = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtMonto = n => (n < 0 ? '-' : '') + S.config.moneda + (Number.isInteger(n) ? numEntero : numDecimal).format(Math.abs(n));
+  const pad = n => String(n).padStart(2, '0');
+  const isoDe = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const hoyISO = () => isoDe(new Date());
+  function fmtFecha(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return 'Sin fecha';
+    if (iso === hoyISO()) return 'Hoy';
+    const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`;
+  }
+  // Cómo se llama a la persona según el rubro (Config de la planilla): Clienta → Clientas, Paciente → Pacientes…
+  function palabras() {
+    const s = String(S.config.persona || 'Clienta').trim() || 'Clienta';
+    const p = /[aeiouáéíóú]$/i.test(s) ? s + 's' : s + 'es';
+    return { s, p, sl: s.toLowerCase(), pl: p.toLowerCase() };
+  }
+  const nuevoId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+
+  // Acepta 12500 · 12.500 · 12500,50 · 12.500,50 · $ 12.500
+  function parseMonto(s) {
+    s = String(s).replace(/[\s$]/g, '');
+    if (!s) return NaN;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  }
+
+  // Saca el código del local de cualquier link: el de la app (?l=…), el /exec de Apps Script o el código solo.
+  function extraerLocal(txt) {
+    txt = String(txt || '').trim();
+    if (txt === 'demo' || /[?&]l=demo\b/.test(txt)) return 'demo';
+    if (txt === 'celu' || /[?&]l=celu\b/.test(txt)) return 'celu';
+    if (txt === 'nube' || /[?&]l=nube\b/.test(txt)) return 'nube';
+    const m = txt.match(/[?&]l=([\w-]{20,})/) || txt.match(/\/s\/([\w-]{20,})\/exec/) || txt.match(/^([\w-]{20,})$/);
+    return m ? m[1] : null;
+  }
+
+  let toastT;
+  function toast(t, mal) {
+    const el = $('#toast'); el.textContent = t; el.className = 'toast ver' + (mal ? ' mal' : '');
+    // Los mensajes largos quedan más tiempo, para que se alcancen a leer.
+    clearTimeout(toastT); toastT = setTimeout(() => { el.className = 'toast'; }, mal ? 5000 : Math.max(2200, t.length * 60));
+  }
+
+  /* =========================================================
+     Pantalla
+     ========================================================= */
+  function pintarEstado() {
+    if (soloCelu()) {
+      const el = $('#estado'); el.textContent = 'Guardado solo en este celu'; el.className = 'estado ok'; el.hidden = false;
+      const dias = S.ultimaCopia ? Math.floor((Date.now() - S.ultimaCopia) / 864e5) : null;
+      const u = $('#ultima');
+      u.textContent = dias === null
+        ? (S.regs.length ? '⚠ Todavía no guardaste ninguna copia de seguridad.' : 'Tus datos quedan solo en este celu.')
+        : 'Última copia de seguridad: ' + (dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`);
+      u.classList.toggle('alerta', copiaVieja());
+      return;
+    }
+    $('#ultima').classList.remove('alerta');
+    const n = S.outbox.length;
+    const sinSubir = n ? ` · ${n} sin subir` : '';
+    let txt, cls;
+    if (S.estado === 'subiendo') { txt = n ? `Subiendo ${n} cambio${n > 1 ? 's' : ''}…` : 'Actualizando…'; cls = 'sync'; }
+    else if (S.estado === 'offline') { txt = S.errorMsg + (n ? sinSubir : ' · usando lo guardado'); cls = 'off'; }
+    else if (S.estado === 'error') { txt = S.errorMsg + sinSubir; cls = 'off'; }
+    else if (S.estado === 'ok') { txt = n ? `${n} sin subir` : esNube() ? 'Todo guardado y cifrado 🔒' : 'Todo guardado en la planilla'; cls = n ? 'off' : 'ok'; }
+    else { txt = n ? `${n} sin subir` : ''; cls = n ? 'off' : ''; }
+    const el = $('#estado'); el.textContent = txt; el.className = 'estado ' + cls; el.hidden = !txt;
+    $('#btnActualizar').classList.toggle('girando', S.estado === 'subiendo');
+    const donde = esNube() ? 'Tiky' : 'la planilla';
+    if (S.ultimaSync) {
+      const d = new Date(S.ultimaSync);
+      const dia = isoDe(d) === hoyISO() ? 'hoy' : fmtFecha(isoDe(d));
+      $('#ultima').textContent = `Última actualización con ${donde}: ${dia} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } else $('#ultima').textContent = `Todavía no se conectó con ${donde}.`;
+  }
+
+  // Pinta la pantalla y después le pone el movimiento (lo nuevo entra, lo que cambió late).
+  function render() { pintar(); efectos(); }
+
+  let idsEnPantalla = new Set(), animarTodo = true, resaltar = null;
+  function efectos() {
+    const lista = $('#lista');
+    $('.tabs').style.setProperty('--t', ['hoy', 'espera', 'todos'].indexOf(S.filtro));
+    if (sinMovimiento()) { idsEnPantalla = new Set(); return; }
+    const antes = animarTodo ? new Set() : idsEnPantalla;
+    const ahora = new Set();
+    let n = 0;
+    for (const el of lista.children) {
+      const id = el.dataset && el.dataset.id;
+      if (id) ahora.add(id);
+      // Entra en cascada: todo, al abrir o cambiar de pestaña; después, solo lo que aparece nuevo.
+      if (id ? !antes.has(id) : animarTodo) { el.style.setProperty('--i', Math.min(n++, 12)); el.classList.add('entra'); }
+    }
+    if (resaltar) {
+      const el = lista.querySelector(`.item[data-id="${CSS.escape(resaltar.id)}"]`);
+      if (el) el.classList.add(resaltar.clase);
+      resaltar = null;
+    }
+    idsEnPantalla = ahora; animarTodo = false;
+  }
+
+  // Los números de arriba "corren" hasta el valor nuevo y la tarjetita late.
+  function ponerNumero(el, valor, fmt) {
+    const antes = el.dataset.v === undefined ? NaN : Number(el.dataset.v);
+    el.dataset.v = valor;
+    cancelAnimationFrame(el._raf);
+    if (!isFinite(antes) || antes === valor || sinMovimiento()) { el.textContent = fmt(valor); return; }
+    const caja = el.closest('.stat');
+    if (caja) { caja.classList.remove('late'); void caja.offsetWidth; caja.classList.add('late'); }
+    const t0 = performance.now(), dur = 500;
+    const paso = t => {
+      const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(p < 1 ? Math.round(antes + (valor - antes) * e) : valor);
+      if (p < 1) el._raf = requestAnimationFrame(paso);
+    };
+    el._raf = requestAnimationFrame(paso);
+  }
+
+  function pintar() {
+    const negocio = S.config.negocio || (soloCelu() ? 'Mi negocio' : 'Conectando…');
+    $('#negocio').textContent = negocio;
+    $('#accionesCelu').hidden = !soloCelu();
+    $('#accionesNube').hidden = !esNube();
+    $('#lnkCompartir').hidden = soloCelu() || esNube() || PRUEBA;
+    $('#btnActualizar').hidden = soloCelu();
+    $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
+    // Equipo: quién está usando este celu. El empleado/a no ve sueldos ni descarga lo de otros.
+    const quien = esEmpleado() ? `👤 ${S.config.yo} · ves solo tus ventas` : hayEquipo() ? `👤 ${duenoNombre()} · ves todo el local` : '';
+    $('#quien').textContent = quien; $('#quien').hidden = !quien;
+    $('#btnEquipo').hidden = !hayEquipo();
+    $('#btnExcel').hidden = esEmpleado();
+    // Licencia (solo Tiky Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
+    const puede = puedeCargar();
+    $('#btnNueva').hidden = !puede;
+    $('#avisoLicencia').hidden = puede;
+    if (!puede) {
+      // Siempre hay salida: poner un código nuevo (por ej., si la clienta vuelve después de dejar el servicio).
+      $('#avisoLicencia').innerHTML = esc(msgLicencia())
+        + '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>';
+    }
+    const info = $('#infoLicencia');
+    info.hidden = !(soloCelu() && S.licencia);
+    if (soloCelu() && S.licencia) {
+      info.textContent = `Licencia ${S.licencia.codigo}` + (S.licencia.vence ? ` · vence el ${fmtDia(S.licencia.vence)}` : ' · sin vencimiento');
+    }
+    document.title = S.config.negocio ? S.config.negocio + ' · Tiky' : 'Tiky';
+    const w = palabras();
+    $('#lblHoy').textContent = w.p + ' hoy';
+    $('#btnNueva').textContent = '+ Agregar ' + w.sl;
+
+    const hoy = hoyISO();
+    const deHoy = S.regs.filter(r => r.fecha === hoy);
+    const enEspera = S.regs.filter(r => !r.comprobante);
+    // Al cobrado solo suma lo confirmado. Lo que está en espera se muestra aparte, en naranja.
+    const sumar = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+    const esperaDeHoy = sumar(deHoy.filter(r => !r.comprobante));
+    ponerNumero($('#totalHoy'), sumar(deHoy.filter(r => r.comprobante)), fmtMonto);
+    $('#esperaHoy').textContent = esperaDeHoy ? '+ ' + fmtMonto(esperaDeHoy) + ' en espera' : '';
+    ponerNumero($('#nHoy'), deHoy.length, String);
+    ponerNumero($('#nEspera'), enEspera.length, String);
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-pressed', b.dataset.filtro === S.filtro));
+
+    const pendientes = new Set(S.outbox.map(op => op.t === 'guardar' ? op.r.id : op.id));
+    // "Hoy" arranca limpio cada día a las 00 (nada se borra: está en "Todos" y en la planilla),
+    // pero los que siguen en espera de días anteriores quedan a la vista, abajo, hasta que paguen.
+    const esperaVieja = enEspera.filter(r => r.fecha !== hoy);
+    let l = S.filtro === 'hoy' ? deHoy.concat(esperaVieja) : S.filtro === 'espera' ? enEspera : S.regs;
+    // (El dueño/a con equipo también puede buscar por quién atendió: "Pedro".)
+    if (S.q) { const q = norm(S.q); l = l.filter(r => norm(r.nombre + ' ' + r.apellido + (hayEquipo() ? ' ' + (r.atendio || '') : '')).includes(q)); }
+    // Más nuevo primero (por fecha y, dentro del mismo día, por orden de carga).
+    l = l.map((r, i) => [r, i])
+      .sort((a, b) => a[0].fecha < b[0].fecha ? 1 : a[0].fecha > b[0].fecha ? -1 : b[1] - a[1])
+      .map(x => x[0]);
+
+    // En "Hoy": si hay en espera de días anteriores, van abajo con un título aparte.
+    const viejos = S.filtro === 'hoy' ? l.filter(r => r.fecha !== hoy) : [];
+    if (viejos.length) {
+      const deHoyL = l.filter(r => r.fecha === hoy);
+      $('#lista').innerHTML = (deHoyL.length ? tarjetas(deHoyL, pendientes) : `<p class="vacio">Todavía no cargaste ${esc(w.pl)} hoy.</p>`)
+        + `<h2 class="titulo-viejos">⏳ Quedaron en espera de días anteriores</h2>`
+        + `<p class="sub-viejos">Siguen acá hasta que te paguen. Falta cobrar ${esc(fmtMonto(sumar(viejos)))}.</p>`
+        + tarjetas(viejos, pendientes);
+      return;
+    }
+
+    if (!l.length) {
+      const vacio = S.q ? 'No hay resultados.' : {
+        hoy: `Todavía no cargaste ${esc(w.pl)} hoy.`,
+        espera: 'No hay nada en espera. ¡Todo al día!',
+        todos: 'Todavía no hay registros.',
+      }[S.filtro];
+      $('#lista').innerHTML = `<p class="vacio">${vacio}</p>`;
+      return;
+    }
+    // En la pestaña "En espera", arriba de todo: cuánto falta cobrar y que todavía no suma.
+    const nota = S.filtro === 'espera' && !S.q ? `
+      <div class="nota-espera">
+        <b>⏳ Falta cobrar ${esc(fmtMonto(sumar(l)))}</b>
+        Todavía no suma a lo cobrado. Cuando te muestren el comprobante, tocá el botón naranja y se suma solo.
+      </div>` : '';
+    $('#lista').innerHTML = nota + tarjetas(l, pendientes);
+  }
+
+  function tarjetas(l, pendientes) {
+    return l.map(r => `
+      <article class="item" data-id="${esc(r.id)}">
+        <button class="cuerpo" data-act="editar" aria-label="Editar ${esc(r.nombre)}">
+          <span class="fila"><span class="nombre">${esc(r.nombre)} ${esc(r.apellido)}</span>${r.comprobante
+            ? `<span class="monto">${esc(fmtMonto(r.monto))}</span>`
+            : `<span class="monto pendiente">${esc(fmtMonto(r.monto))}<small>no suma aún</small></span>`}</span>
+          <span class="meta">${esc(fmtFecha(r.fecha))}${horaDe(r) ? ' ' + esc(horaDe(r)) : ''}${r.medio ? ' · ' + esc(r.medio) : ''}${hayEquipo() && r.atendio ? ' · 👤 ' + esc(r.atendio) : ''}${pendientes.has(r.id) ? ' · <span class="pend">sin subir</span>' : ''}</span>
+        </button>
+        <button class="badge ${r.comprobante ? 'ok' : 'wait'}" data-act="comprobante">
+          ${r.comprobante ? '✓ Mostró comprobante' : '⏳ En espera — tocá cuando lo muestre'}
+        </button>
+      </article>`).join('');
+  }
+
+  function alternarComprobante(id) {
+    const r = S.regs.find(x => x.id === id); if (!r) return;
+    if (!puedeCargar()) { toast(msgLicencia(), true); return; }
+    const si = !r.comprobante;
+    if (!si && !confirm(`¿Volver a poner "En espera" a ${r.nombre}?`)) return;
+    const hacer = () => {
+      resaltar = { id, clase: 'late' };
+      if (cambio({ t: 'comprobante', id, si })) {
+        const dia = r.fecha === hoyISO() ? '' : ' del ' + fmtFecha(r.fecha);
+        toast(si ? `Comprobante OK ✓ Se sumaron ${fmtMonto(r.monto)} a lo cobrado${dia}`
+                 : `Quedó en espera. ${fmtMonto(r.monto)} no suma hasta que lo muestre`);
+      }
+    };
+    // En la pestaña "En espera", la tarjeta que ya pagó se va deslizando antes de desaparecer.
+    const el = document.querySelector(`.item[data-id="${CSS.escape(id)}"]`);
+    if (el && si && S.filtro === 'espera' && !sinMovimiento()) { el.classList.add('sale'); setTimeout(hacer, 240); }
+    else hacer();
+  }
+
+  /* =========================================================
+     Formulario de clienta
+     ========================================================= */
+  const F = $('#form');
+  const marcarSiNo = si => { F.querySelector(`input[name=comprobante][value=${si ? 'si' : 'no'}]`).checked = true; };
+  const esEfectivo = m => /efectivo/i.test(m || '');
+
+  function pintarMedios(sel) {
+    const base = S.config.medios.length ? S.config.medios : MEDIOS_DEF;
+    const medios = !sel || base.includes(sel) ? base : base.concat(sel);
+    $('#medios').innerHTML = medios.map(m =>
+      `<label class="chip"><input type="radio" name="medio" value="${esc(m)}"${m === sel ? ' checked' : ''}><span>${esc(m)}</span></label>`).join('');
+  }
+
+  // "¿Quién atendió?": solo lo ve el dueño/a de un local con equipo (el empleado/a carga siempre a su nombre).
+  function pintarAtendio(sel) {
+    const nombres = [duenoNombre()].concat(S.config.equipo.map(e => e.nombre));
+    if (sel && !nombres.some(n => claveNombre(n) === claveNombre(sel))) nombres.push(sel); // alguien que ya no está en Equipo
+    const elegido = nombres.find(n => claveNombre(n) === claveNombre(sel)) || nombres[0];
+    $('#atendio').innerHTML = nombres.map(n =>
+      `<label class="chip"><input type="radio" name="atendio" value="${esc(n)}"${n === elegido ? ' checked' : ''}><span>${esc(n)}${n === duenoNombre() ? ' (vos)' : ''}</span></label>`).join('');
+  }
+
+  function mostrarError(t) { const p = $('#formError'); p.textContent = t; p.hidden = false; }
+
+  function abrirForm(r) {
+    if (!puedeCargar()) { toast(msgLicencia(), true); return; }
+    if (!r && topeDemo()) { toast(MSG_TOPE_DEMO, true); return; }
+    S.editId = r ? r.id : null;
+    F.reset();
+    $('#dlgTitulo').textContent = r ? 'Editar registro' : 'Agregar ' + palabras().sl;
+    F.nombre.value = r ? r.nombre : '';
+    F.apellido.value = r ? r.apellido : '';
+    F.fecha.value = r ? r.fecha : hoyISO();
+    F.monto.value = r ? String(r.monto).replace('.', ',') : '';
+    const medio = r ? r.medio : (S.config.medios[0] || MEDIOS_DEF[0]);
+    pintarMedios(medio);
+    marcarSiNo(r ? r.comprobante : esEfectivo(medio));
+    $('#campoAtendio').hidden = !hayEquipo();
+    // Nuevo: queda elegido el último que se usó en este celu (sirve para una tablet compartida).
+    if (hayEquipo()) pintarAtendio(r ? (r.atendio || duenoNombre()) : LS.get(clave('atendio'), duenoNombre()));
+    $('#btnEliminar').hidden = !r;
+    $('#formError').hidden = true;
+    $('#dlg').showModal();
+    if (!r) setTimeout(() => F.nombre.focus(), 50);
+  }
+
+  // En una carga nueva: efectivo → "Sí"; transferencia, etc. → "No" hasta que muestre.
+  $('#medios').addEventListener('change', e => { if (!S.editId) marcarSiNo(esEfectivo(e.target.value)); });
+
+  F.addEventListener('submit', e => {
+    e.preventDefault();
+    const medio = F.querySelector('input[name=medio]:checked');
+    const antes = S.editId ? S.regs.find(x => x.id === S.editId) : null;
+    // Lo que el formulario no muestra (quién atendió, hora) se conserva al editar.
+    const r = Object.assign({}, antes ? { atendio: antes.atendio, hora: antes.hora, creado: antes.creado } : { creado: new Date().toISOString() }, {
+      id: S.editId || nuevoId(),
+      nombre: F.nombre.value.trim(),
+      apellido: F.apellido.value.trim(),
+      fecha: F.fecha.value,
+      monto: parseMonto(F.monto.value),
+      medio: medio ? medio.value : '',
+      comprobante: F.querySelector('input[name=comprobante]:checked').value === 'si',
+    });
+    if (hayEquipo()) {
+      const a = F.querySelector('input[name=atendio]:checked');
+      r.atendio = a ? a.value : duenoNombre();
+      LS.set(clave('atendio'), r.atendio);
+    } else if (esEmpleado()) r.atendio = S.config.yo;
+    else if (r.atendio == null) delete r.atendio; // sin equipo: no se manda (la planilla deja lo que había)
+    const err = !r.nombre ? 'Poné el nombre.'
+      : !r.fecha ? 'Elegí la fecha.'
+      : isNaN(r.monto) ? 'El monto no es válido (ej: 12500 o 12.500,50).'
+      : !r.medio ? 'Elegí con qué abonó.' : '';
+    if (err) return mostrarError(err);
+    const editando = !!S.editId;
+    $('#dlg').close();
+    resaltar = { id: r.id, clase: editando ? 'late' : 'resalta' };
+    if (cambio({ t: 'guardar', r })) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
+      + (r.comprobante ? '' : ' En espera: se suma a lo cobrado cuando lo muestre')
+      + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
+  });
+
+  $('#btnEliminar').addEventListener('click', () => {
+    const r = S.regs.find(x => x.id === S.editId); if (!r) return;
+    if (!confirm(`¿Eliminar el registro de ${r.nombre} ${r.apellido}? No se puede deshacer.`)) return;
+    $('#dlg').close();
+    if (cambio({ t: 'eliminar', id: r.id })) toast('Registro eliminado');
+  });
+
+  /* =========================================================
+     PIN, conectar local, compartir
+     ========================================================= */
+  function pedirPin() {
+    const d = $('#dlgPin'); if (d.open && !d._cerrando) return;
+    $('#pinError').hidden = !S.pin;
+    S.pin = ''; guardarEnCelu();
+    $('#formPin').reset();
+    if ($('#dlg').open) $('#dlg').close();
+    d.showModal();
+  }
+  $('#formPin').addEventListener('submit', e => {
+    e.preventDefault();
+    const p = e.target.pin.value.trim(); if (!p) return;
+    S.pin = p; guardarEnCelu(); $('#dlgPin').close(); sincronizar();
+  });
+  $('#dlgPin').addEventListener('cancel', e => e.preventDefault()); // no se cierra con Esc
+
+  function ponerLocalEnDireccion(local) {
+    // Así, al "Agregar a pantalla de inicio", el ícono abre directo este local.
+    try {
+      const u = new URL(location.href);
+      if (local) u.searchParams.set('l', local); else u.searchParams.delete('l');
+      history.replaceState(null, '', u);
+    } catch (e) {}
+  }
+
+  function entrar(local) {
+    // Tiky Equipo en la nube sin cuenta en este celu: primero hay que entrar.
+    if (local === 'nube' && !LS.get('g:nube:nube', null)) { mostrarConectar(); abrirCuenta('entrar'); return; }
+    S.local = local;
+    if (PRUEBA) {} // la página de prueba no toca el local que recuerda la app de verdad
+    else if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
+    try { LS.del('demo:planilla'); LS.del('demo:config'); } catch (e) {} // restos de versiones viejas del demo
+    ponerLocalEnDireccion(local);
+    S.estado = ''; S.errorMsg = '';
+    $('#conectar').hidden = true; $('#app').hidden = false;
+    $('#demo').hidden = local !== 'demo';
+    leerDelCelu(); render(); pintarEstado();
+    sincronizar();
+    if (local === 'celu') {
+      // Le pide al navegador que no borre estos datos para liberar espacio.
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      if (LICENCIAS && !S.licencia) { pedirActivacion(); return; }
+      if ($('#dlgActivar').open) $('#dlgActivar').close();
+      verificarLicencia();
+      if (!S.config.negocio) abrirAjustes();
+      else if (copiaVieja()) setTimeout(() => toast('Hace más de una semana que no guardás una copia. Tocá "💾 Guardar copia", abajo de todo.', true), 1200);
+      // Si puso PIN para abrir, se pide justo antes de que se vaya el logo (así no se ve nada).
+      setTimeout(bloquear, $('#intro') && !sinMovimiento() ? 850 : 0);
+    }
+  }
+
+  function mostrarConectar() {
+    $('#app').hidden = true; $('#conectar').hidden = false;
+    $('#formConectar').reset(); $('#conectarError').hidden = true;
+    // En la página de prueba solo se ofrece lo que no toca datos reales: la nube (nueva) y el demo.
+    ['#formConectar', '#conectar .separador', '#btnSoloCelu'].forEach(s => $(s).hidden = PRUEBA);
+    // Tiky Equipo en la nube se ofrece en la app oficial recién cuando esté terminado (NUBE_LISTA).
+    $('#btnCrearNegocio').hidden = !(PRUEBA || NUBE_LISTA);
+    $('#btnEntrarNegocio').hidden = !(PRUEBA || NUBE_LISTA);
+    $('#sepEntrar').hidden = !(PRUEBA || NUBE_LISTA);
+  }
+
+  $('#formConectar').addEventListener('submit', e => {
+    e.preventDefault();
+    const local = extraerLocal(e.target.link.value);
+    if (!local) { $('#conectarError').hidden = false; return; }
+    entrar(local);
+  });
+  $('#btnDemo').addEventListener('click', () => entrar('demo'));
+  $('#btnSoloCelu').addEventListener('click', () => entrar('celu'));
+
+  $('#btnCambiar').addEventListener('click', () => {
+    const n = S.outbox.length;
+    if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
+    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
+    mostrarConectar();
+  });
+
+  // Cerrar sesión: borra de ESTE aparato lo guardado de este local.
+  //  - Tiky Solo: datos, ajustes y licencia (no hay otra copia: por eso pide confirmar dos veces).
+  //  - Planes Equipo: PIN y copia local. La planilla no se toca.
+  function borrarDelAparato(local) {
+    const pref = 'g:' + local + ':';
+    try { Object.keys(localStorage).filter(k => k.startsWith(pref)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    if (local === 'demo') { LS.del('demo:planilla'); LS.del('demo:config'); }
+  }
+  $('#btnSalir').addEventListener('click', () => {
+    const n = S.regs.length, pend = S.outbox.length;
+    if (soloCelu()) {
+      if (!confirm(`Vas a BORRAR todo lo que hay en este aparato: ${n} registro${n === 1 ? '' : 's'}, los ajustes y la licencia.\n\nSi no guardaste una copia (💾 Guardar copia), se pierde para siempre.\n\n¿Seguir?`)) return;
+      if (n && !confirm('Última confirmación: ¿ya guardaste una copia de seguridad?\n\nSi tocás "Aceptar", se borra todo.')) return;
+    } else if (S.local === 'demo') {
+      if (!confirm('¿Salir del demo y borrar los datos de prueba?')) return;
+    } else if (esNube()) {
+      if (!confirm('Vas a cerrar sesión en este celu. Tus datos siguen guardados (cifrados) en Tiky.\n\n'
+        + 'Para volver a entrar vas a necesitar:\n• tu mail y tu contraseña\n• tu CÓDIGO DE RECUPERACIÓN (🔑)\n\n'
+        + '¿Tenés guardado el código?' + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : ''))) return;
+      if (fb) fb.U.signOut(fb.auth).catch(() => {});
+    } else {
+      if (!confirm('Vas a cerrar sesión en este aparato: se borran el PIN y la copia guardada acá.\nTus datos siguen seguros en la planilla.'
+        + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
+    }
+    borrarDelAparato(S.local);
+    LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
+    ponerLocalEnDireccion(null);
+    mostrarConectar();
+    toast('Sesión cerrada en este aparato');
+  });
+
+  /* ---------- Tiky Equipo en la nube: crear el negocio / entrar / código de recuperación ---------- */
+  let modoCuenta = 'crear';
+  function abrirCuenta(modo, mail) {
+    modoCuenta = modo;
+    const crear = modo === 'crear', F = $('#formCuenta');
+    F.reset(); if (mail) F.mail.value = mail;
+    $('#cuentaTitulo').textContent = crear ? 'Crear mi negocio' : 'Entrar a mi negocio';
+    $('#cuentaAyuda').textContent = crear
+      ? 'Con tu mail y una contraseña creás el negocio. Después sumás a tus empleados con un QR. Todo se guarda cifrado: nadie más puede ver tus datos, ni Tiky.'
+      : 'Entrá con el mail y la contraseña con los que creaste tu negocio.';
+    $('#filaNegocio').hidden = !crear;
+    F.clave.autocomplete = crear ? 'new-password' : 'current-password';
+    $('#btnCuentaOk').textContent = crear ? 'Crear mi negocio' : 'Entrar';
+    $('#btnCuentaOk').disabled = false;
+    $('#btnOlvideClave').hidden = crear;
+    $('#cuentaError').hidden = true;
+    $('#dlgCuenta').showModal();
+  }
+  $('#btnCrearNegocio').addEventListener('click', () => abrirCuenta('crear'));
+  $('#btnEntrarNegocio').addEventListener('click', () => abrirCuenta('entrar'));
+  $('#btnCuentaCancelar').addEventListener('click', () => $('#dlgCuenta').close());
+
+  // Deja este celu listo para usar el negocio de la nube (si había otro negocio guardado, se borra).
+  function guardarNubeEnCelu(nube, config) {
+    const antes = LS.get('g:nube:nube', null);
+    if (antes && antes.uid !== nube.uid) borrarDelAparato('nube');
+    LS.set('g:nube:nube', nube);
+    if (config) LS.set('g:nube:config', config);
+  }
+
+  $('#formCuenta').addEventListener('submit', async e => {
+    e.preventDefault();
+    const F = e.target, err = $('#cuentaError'), boton = $('#btnCuentaOk');
+    const fallo = t => { err.textContent = t; err.hidden = false; boton.disabled = false; boton.textContent = modoCuenta === 'crear' ? 'Crear mi negocio' : 'Entrar'; };
+    const mail = F.mail.value.trim(), clave = F.clave.value, negocio = F.negocio.value.trim().slice(0, 100);
+    if (modoCuenta === 'crear' && !negocio) return fallo('Poné el nombre del negocio.');
+    if (!/^\S+@\S+\.\S+$/.test(mail)) return fallo('Revisá el mail.');
+    if (clave.length < 6) return fallo('La contraseña tiene que tener al menos 6 letras o números.');
+    if (!navigator.onLine) return fallo('Para esto necesitás internet.');
+    err.hidden = true; boton.disabled = true; boton.textContent = modoCuenta === 'crear' ? 'Creando…' : 'Entrando…';
+    try {
+      if (modoCuenta === 'crear') {
+        const r = await crearNegocioNube(negocio, mail, clave);
+        guardarNubeEnCelu(r.nube, r.config);
+        $('#dlgCuenta').close();
+        mostrarCodigoLlave(r.nube.codigo, true, () => entrar('nube'));
+      } else {
+        const r = await entrarNube(mail, clave);
+        $('#dlgCuenta').close();
+        const ya = LS.get('g:nube:nube', null);
+        // Si este celu ya tenía la llave de esta cuenta, no hace falta pedirla.
+        if (ya && ya.uid === r.uid && ya.codigo && await codigoAbre(ya.codigo, r.verificador)) { entrar('nube'); return; }
+        pedirCodigoLlave(r.verificador, codigo => {
+          guardarNubeEnCelu({ uid: r.uid, mail, codigo, marcas: {} });
+          entrar('nube');
+        });
+      }
+    } catch (er) { fallo(er.message); }
+  });
+
+  $('#btnOlvideClave').addEventListener('click', async () => {
+    const mail = $('#formCuenta').mail.value.trim(), err = $('#cuentaError');
+    if (!/^\S+@\S+\.\S+$/.test(mail)) { err.textContent = 'Escribí tu mail arriba y tocá de nuevo "Me olvidé la contraseña".'; err.hidden = false; return; }
+    try {
+      const { U, auth } = await cargarFirebase();
+      await conTiempo(U.sendPasswordResetEmail(auth, mail));
+      err.hidden = true;
+      toast('Te mandamos un mail para cambiar la contraseña. Fijate también en "spam".');
+    } catch (er) { err.textContent = msgCuenta(er); err.hidden = false; }
+  });
+
+  // Muestra el código (al crear el negocio hay que confirmar que se guardó) o lo pide (celu nuevo).
+  let alListoCodigo = null, verificadorPedido = null;
+  function mostrarCodigoLlave(codigo, obligar, alListo) {
+    alListoCodigo = alListo || null; verificadorPedido = null;
+    $('#formCodigo').reset();
+    $('#codigoTitulo').textContent = 'Tu código de recuperación';
+    $('#codigoTexto').textContent = lindoCodigoLlave(codigo);
+    $('#codigoMostrar').hidden = false; $('#codigoPedir').hidden = true;
+    $('#filaYaGuarde').hidden = !obligar;
+    $('#btnCodigoOk').textContent = obligar ? 'Listo, ya lo guardé' : 'Cerrar';
+    $('#codigoError').hidden = true;
+    $('#dlgCodigo').showModal();
+  }
+  async function pedirCodigoLlave(verificador, alListo) {
+    try { verificadorPedido = verificador || await verificadorNube(); } catch (e) { toast(e.message, true); return; }
+    alListoCodigo = alListo || (codigo => { S.nube.codigo = codigo; guardarEnCelu(); sincronizar(); });
+    $('#formCodigo').reset();
+    $('#codigoTitulo').textContent = 'Código de recuperación';
+    $('#codigoMostrar').hidden = true; $('#codigoPedir').hidden = false;
+    $('#btnCodigoOk').textContent = 'Abrir mis datos';
+    $('#codigoError').hidden = true;
+    $('#dlgCodigo').showModal();
+  }
+  // Al crear el negocio no se puede saltear: hay que confirmar que el código quedó guardado.
+  $('#dlgCodigo').addEventListener('cancel', e => { if (!$('#codigoMostrar').hidden && !$('#filaYaGuarde').hidden) e.preventDefault(); });
+  $('#formCodigo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#codigoError'), F = e.target;
+    const fallo = t => { err.textContent = t; err.hidden = false; };
+    if (verificadorPedido) {
+      const codigo = F.codigo.value;
+      if (!codigoLlaveValido(codigo)) return fallo('Revisá el código: son 20 letras y números (los guiones no importan).');
+      if (!await codigoAbre(codigo, verificadorPedido)) return fallo('Ese código no abre este negocio. Revisalo.');
+      const listo = alListoCodigo; verificadorPedido = null;
+      $('#dlgCodigo').close();
+      if (listo) listo(lindoCodigoLlave(codigo));
+      return;
+    }
+    if (!$('#filaYaGuarde').hidden && !F.yaGuarde.checked) return fallo('Guardalo antes de seguir (por ejemplo, mandátelo por WhatsApp) y marcá la casilla.');
+    const listo = alListoCodigo; alListoCodigo = null;
+    $('#dlgCodigo').close();
+    if (listo) listo();
+  });
+  $('#btnCopiarCodigo').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#codigoTexto').textContent); toast('Código copiado ✓ Pegalo en un lugar seguro'); }
+    catch (e) { prompt('Copiá tu código:', $('#codigoTexto').textContent); }
+  });
+  $('#btnCompartirCodigo').addEventListener('click', async () => {
+    const texto = `Mi código de recuperación de Tiky (NO lo compartas con nadie): ${$('#codigoTexto').textContent}`;
+    if (navigator.share) { try { await navigator.share({ text: texto }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(texto); toast('Copiado ✓ Pegalo en un chat con vos misma'); } catch (e) { prompt('Copiá tu código:', texto); }
+  });
+  $('#btnVerCodigo').addEventListener('click', () => { if (S.nube && S.nube.codigo) mostrarCodigoLlave(S.nube.codigo, false); });
+  $('#btnAjustesNube').addEventListener('click', () => abrirAjustes());
+
+  $('#btnCompartir').addEventListener('click', async () => {
+    const url = location.origin + location.pathname + '?l=' + encodeURIComponent(S.local);
+    const esCelu = matchMedia('(pointer: coarse)').matches;
+    if (esCelu && navigator.share) {
+      try { await navigator.share({ title: S.config.negocio, text: `App para cargar ${palabras().pl}:`, url }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link copiado ✓ Pegalo en WhatsApp'); }
+    catch (e) { prompt('Copiá este link:', url); }
+  });
+
+  /* =========================================================
+     Equipo y sueldos (solo el dueño/a)
+     A cada uno le corresponde: sueldo fijo + % de lo que cobró + $ por cada venta cobrada.
+     Lo que no usa, vale 0. Cuenta solo lo cobrado (lo que está en espera, todavía no).
+     ========================================================= */
+  function resumenEquipo(regs, conFijo) {
+    const filas = [], por = {};
+    const sumar = (nombre, datos) => {
+      const f = Object.assign({ nombre, rol: 'otro', ventas: 0, cobrado: 0, espera: 0, fijo: 0, comision: 0, porVenta: 0 }, datos);
+      filas.push(f); por[claveNombre(nombre)] = f; return f;
+    };
+    const dueno = sumar(duenoNombre(), { rol: 'dueno' });
+    por[claveNombre('Dueño/a')] = dueno; // lo cargado antes de poner el nombre del dueño/a en Config
+    (S.config.equipo || []).forEach(e => {
+      if (!por[claveNombre(e.nombre)]) sumar(e.nombre, { rol: 'empleado', fijo: Number(e.fijo) || 0, comision: Number(e.comision) || 0, porVenta: Number(e.porVenta) || 0 });
+    });
+    regs.forEach(r => {
+      const nombre = String(r.atendio || '').trim() || 'Sin asignar';
+      const f = por[claveNombre(nombre)] || sumar(nombre, {});
+      if (r.comprobante) { f.ventas++; f.cobrado += Number(r.monto) || 0; } else f.espera += Number(r.monto) || 0;
+    });
+    const redondo = n => Math.round(n * 100) / 100;
+    filas.forEach(f => {
+      f.corresponde = f.rol !== 'empleado' ? 0
+        : redondo((conFijo ? f.fijo : 0) + f.cobrado * f.comision / 100 + f.ventas * f.porVenta);
+    });
+    const total = filas.reduce((s, f) => s + f.cobrado, 0), pagos = filas.reduce((s, f) => s + f.corresponde, 0);
+    return { filas, total, pagos: redondo(pagos), queda: redondo(total - pagos), espera: filas.reduce((s, f) => s + f.espera, 0) };
+  }
+
+  // "Sueldo $300.000 + 10% de comisión", para que se entienda de dónde sale el número.
+  function comoCobra(f) {
+    const p = [];
+    if (f.fijo) p.push('sueldo ' + fmtMonto(f.fijo));
+    if (f.comision) p.push(String(f.comision).replace('.', ',') + '% de comisión');
+    if (f.porVenta) p.push(fmtMonto(f.porVenta) + ' por venta');
+    return p.length ? p.join(' + ') : 'sin forma de cobro cargada';
+  }
+
+  function pintarEquipo() {
+    const p = periodo($('#dlgEquipo input[name=periodoEquipo]:checked').value);
+    const res = resumenEquipo(S.regs.filter(p.filtro), true);
+    const ventas = n => n === 1 ? '1 venta cobrada' : n + ' ventas cobradas';
+    const html = res.filas.map(f => `
+      <div class="persona">
+        <span class="fila"><b>${esc(f.nombre)}${f.rol === 'dueno' ? ' (vos)' : ''}</b>${f.rol === 'empleado' ? `<span class="le">le toca ${esc(fmtMonto(f.corresponde))}</span>` : ''}</span>
+        <span class="paga">${ventas(f.ventas)} · ${esc(fmtMonto(f.cobrado))}${f.rol === 'empleado' ? ' · ' + esc(comoCobra(f))
+          : f.rol === 'otro' ? ' · no está en la hoja Equipo' : ''}</span>
+        ${f.espera ? `<span class="esp">+ ${esc(fmtMonto(f.espera))} en espera (todavía no cuenta)</span>` : ''}
+      </div>`).join('');
+    $('#equipoTabla').innerHTML = html + `
+      <div class="totales">
+        <div class="fila"><span>Total cobrado</span><b>${esc(fmtMonto(res.total))}</b></div>
+        <div class="fila"><span>Sueldos y comisiones</span><b>− ${esc(fmtMonto(res.pagos))}</b></div>
+        <div class="fila queda${res.queda < 0 ? ' negativa' : ''}"><span>Queda para el local</span><span>${esc(fmtMonto(res.queda))}</span></div>
+      </div>`;
+  }
+
+  $('#btnEquipo').addEventListener('click', () => {
+    const h = new Date();
+    $('#lblEquipoEste').textContent = 'Este mes (' + MES.format(h) + ')';
+    $('#lblEquipoPasado').textContent = 'Mes pasado (' + MES.format(new Date(h.getFullYear(), h.getMonth() - 1, 1)) + ')';
+    pintarEquipo();
+    $('#dlgEquipo').showModal();
+  });
+  $('#equipoPeriodo').addEventListener('change', pintarEquipo);
+  $('#btnEquipoCerrar').addEventListener('click', () => $('#dlgEquipo').close());
+
+  /* =========================================================
+     Descargar Excel (se arma en el celu: funciona sin internet)
+     ========================================================= */
+  const MES = new Intl.DateTimeFormat('es-AR', { month: 'long' });
+  const ARCHIVO_COPIA = 'tilda/copia.json'; // dónde va la copia de seguridad adentro del Excel
+
+  function periodo(p) {
+    if (p === 'todo') return { filtro: () => true, nombre: 'completo' };
+    const h = new Date();
+    const d = new Date(h.getFullYear(), h.getMonth() - (p === 'pasado' ? 1 : 0), 1);
+    const pref = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-';
+    return { filtro: r => (r.fecha || '').startsWith(pref), nombre: MES.format(d) + ' ' + d.getFullYear() };
+  }
+
+  // Arma un .xlsx de verdad (fechas y montos como números, colores del comprobante y total).
+  // Si viene "copia", se guarda adentro del archivo (invisible en Excel) para poder recuperarla en la app.
+  // Nombre de quién atendió tal como va al Excel (así las fórmulas de la hoja Equipo lo encuentran).
+  function nombreAtendio(r) {
+    const a = String(r.atendio || '').trim();
+    if (!a) return 'Sin asignar';
+    return claveNombre(a) === claveNombre('Dueño/a') ? duenoNombre() : a;
+  }
+
+  // equipo: null (local sin equipo) o { conFijo } → agrega la columna "Atendió" y la hoja "Equipo".
+  function crearXlsx(regs, copia, equipo) {
+    const x = s => String(s == null ? '' : s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const txt = (ref, v, s) => `<c r="${ref}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    const num = (ref, v, s) => `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+    const formula = (ref, f, v, s) => `<c r="${ref}" s="${s}"><f>${x(f)}</f><v>${v}</v></c>`;
+    const serial = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000); };
+    const clave = r => r.fecha || '9999'; // sin fecha → al final
+    const orden = regs.slice().sort((a, b) => clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0);
+
+    // Estilos: 0 normal · 1 encabezado · 2 fecha · 3 monto · 4 Sí (verde) · 5 No (naranja) · 6 negrita · 7 monto en negrita
+    const titulos = ['Fecha', 'Nombre', 'Apellido', 'Monto', 'Medio de pago', 'Mostró comprobante'].concat(equipo ? ['Atendió'] : []);
+    const filas = [`<row r="1">${titulos.map((t, i) => txt('ABCDEFG'[i] + 1, t, 1)).join('')}</row>`];
+    orden.forEach((r, i) => {
+      const n = i + 2;
+      filas.push(`<row r="${n}">`
+        + (/^\d{4}-\d{2}-\d{2}$/.test(r.fecha || '') ? num('A' + n, serial(r.fecha), 2) : `<c r="A${n}"/>`)
+        + txt('B' + n, r.nombre, 0) + txt('C' + n, r.apellido, 0)
+        + num('D' + n, Number(r.monto) || 0, 3) + txt('E' + n, r.medio, 0)
+        + txt('F' + n, r.comprobante ? 'Sí' : 'No', r.comprobante ? 4 : 5)
+        + (equipo ? txt('G' + n, nombreAtendio(r), 0) : '') + '</row>');
+    });
+    // Total cobrado = solo los que mostraron comprobante. Lo que está en espera va en otra fila.
+    const ult = orden.length + 1, tot = ult + 2;
+    const suma = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+    const sumaSi = (fila, rotulo, valor, lista) => `<row r="${fila}">${txt('C' + fila, rotulo, 6)}<c r="D${fila}" s="7">`
+      + `<f>SUMIF(F2:F${ult},"${valor}",D2:D${ult})</f><v>${suma(lista)}</v></c></row>`;
+    filas.push(sumaSi(tot, 'Total cobrado', 'Sí', orden.filter(r => r.comprobante)));
+    filas.push(sumaSi(tot + 1, 'En espera', 'No', orden.filter(r => !r.comprobante)));
+
+    // Hoja "Equipo": cuánto vendió cada uno y cuánto le toca. Todo con fórmulas: si cambiás
+    // el sueldo, el % o el monto por venta (columnas E, F y G), se recalcula solo.
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    let hojaEquipo = '';
+    if (equipo) {
+      const res = resumenEquipo(orden, equipo.conFijo);
+      const R = c => `Registros!$${c}$2:$${c}$${ult}`;
+      const rol = { dueno: 'Dueño/a', empleado: 'Empleado/a', otro: 'No está en la hoja Equipo' };
+      const tit = ['Nombre', 'Ventas cobradas', 'Cobrado', 'En espera', equipo.conFijo ? 'Sueldo fijo' : 'Sueldo fijo (no se suma en "Todo")',
+        'Comisión (%)', 'Por cada venta', 'Le corresponde', ''];
+      const fe = [`<row r="1">${tit.map((t, i) => t ? txt('ABCDEFGHI'[i] + 1, t, 1) : '').join('')}</row>`];
+      res.filas.forEach((f, i) => {
+        const n = i + 2, emp = f.rol === 'empleado';
+        fe.push(`<row r="${n}">` + txt('A' + n, f.nombre, 6)
+          + formula('B' + n, `COUNTIFS(${R('G')},$A${n},${R('F')},"Sí")`, f.ventas, 0)
+          + formula('C' + n, `SUMIFS(${R('D')},${R('G')},$A${n},${R('F')},"Sí")`, f.cobrado, 3)
+          + formula('D' + n, `SUMIFS(${R('D')},${R('G')},$A${n},${R('F')},"No")`, f.espera, 3)
+          + (emp ? num('E' + n, equipo.conFijo ? f.fijo : 0, 3) + num('F' + n, f.comision, 0) + num('G' + n, f.porVenta, 3)
+            + formula('H' + n, `E${n}+C${n}*F${n}/100+B${n}*G${n}`, f.corresponde, 7) : '')
+          + txt('I' + n, rol[f.rol], 0) + '</row>');
+      });
+      const u = res.filas.length + 1, t = u + 2;
+      fe.push(`<row r="${t}">${txt('A' + t, 'Total cobrado', 6)}${formula('H' + t, `SUM(C2:C${u})`, res.total, 7)}</row>`);
+      fe.push(`<row r="${t + 1}">${txt('A' + (t + 1), 'Sueldos y comisiones', 6)}${formula('H' + (t + 1), `SUM(H2:H${u})`, res.pagos, 7)}</row>`);
+      fe.push(`<row r="${t + 2}">${txt('A' + (t + 2), 'Queda para el local', 6)}${formula('H' + (t + 2), `H${t}-H${t + 1}`, res.queda, 7)}</row>`);
+      fe.push(`<row r="${t + 4}">${txt('A' + (t + 4), 'Cambiá el sueldo, el % o el monto por venta (columnas E, F y G) y "Le corresponde" se recalcula solo. Cuenta solo lo cobrado.', 0)}</row>`);
+      hojaEquipo = cab + `<worksheet xmlns="${ns}">`
+        + '<cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="15" customWidth="1"/>'
+        + '<col min="3" max="5" width="15" customWidth="1"/><col min="6" max="6" width="13" customWidth="1"/>'
+        + '<col min="7" max="8" width="16" customWidth="1"/><col min="9" max="9" width="26" customWidth="1"/></cols>'
+        + `<sheetData>${fe.join('')}</sheetData></worksheet>`;
+    }
+
+    const archivos = {
+      '[Content_Types].xml': cab + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        + '<Default Extension="xml" ContentType="application/xml"/>'
+        + (copia ? '<Default Extension="json" ContentType="application/json"/>' : '')
+        + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        + (equipo ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '')
+        + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + '</Types>',
+      '_rels/.rels': cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        + '</Relationships>',
+      'xl/workbook.xml': cab + `<workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+        + '<sheets><sheet name="Registros" sheetId="1" r:id="rId1"/>'
+        + (equipo ? '<sheet name="Equipo" sheetId="2" r:id="rId3"/>' : '') + '</sheets>'
+        + '<calcPr fullCalcOnLoad="1"/></workbook>',
+      'xl/_rels/workbook.xml.rels': cab + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        + (equipo ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' : '')
+        + '</Relationships>',
+      'xl/styles.xml': cab + `<styleSheet xmlns="${ns}">`
+        + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>'
+        + '<font><sz val="11"/><color rgb="FF1B5E20"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FFE65100"/><name val="Calibri"/></font></fonts>'
+        + '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFF6E3EC"/><bgColor indexed="64"/></patternFill></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFC8E6C9"/><bgColor indexed="64"/></patternFill></fill>'
+        + '<fill><patternFill patternType="solid"><fgColor rgb="FFFFE0B2"/><bgColor indexed="64"/></patternFill></fill></fills>'
+        + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        + '<cellXfs count="8">'
+        + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+        + '<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        + '<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
+        + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+      'xl/worksheets/sheet1.xml': cab + `<worksheet xmlns="${ns}">`
+        + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+        + '<cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="3" width="18" customWidth="1"/>'
+        + '<col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="18" customWidth="1"/><col min="6" max="6" width="20" customWidth="1"/>'
+        + (equipo ? '<col min="7" max="7" width="18" customWidth="1"/>' : '') + '</cols>'
+        + `<sheetData>${filas.join('')}</sheetData></worksheet>`,
+    };
+    if (equipo) archivos['xl/worksheets/sheet2.xml'] = hojaEquipo;
+    if (copia) archivos[ARCHIVO_COPIA] = copia;
+    const enc = new TextEncoder();
+    return zipSinComprimir(Object.keys(archivos).map(n => ({ nombre: n, datos: enc.encode(archivos[n]) })));
+  }
+
+  /* ---------- PDF: resumen para imprimir o mandar por WhatsApp (se arma en el celu, sin librerías) ---------- */
+  // Anchos de la letra Helvetica (en milésimas), para alinear montos y recortar nombres largos.
+  const ANCHOS = (() => {
+    const letras = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+    const v = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+      556, 556, 556, 556, 556, 556, 556, 556, 556, 556,
+      278, 278, 584, 584, 584, 556, 1015,
+      667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,
+      278, 278, 278, 469, 556, 333,
+      556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500,
+      334, 260, 334, 584];
+    const w = {};
+    for (let i = 0; i < letras.length; i++) w[letras[i]] = v[i];
+    return w;
+  })();
+  function ancho(s, tam, negrita) {
+    let t = 0;
+    for (const ch of String(s)) t += ANCHOS[ch.normalize('NFD')[0]] || 556;
+    return t * tam / 1000 * (negrita ? 1.06 : 1);
+  }
+  function recortar(s, max, tam, negrita) {
+    s = String(s);
+    if (ancho(s, tam, negrita) <= max) return s;
+    while (s && ancho(s + '...', tam, negrita) > max) s = s.slice(0, -1);
+    return s.trimEnd() + '...';
+  }
+  // Pasa el texto a la codificación de las letras del PDF (tildes y ñ incluidas) y escapa paréntesis.
+  function pdfTexto(s) {
+    const especiales = { '—': 0x97, '–': 0x96, '“': 0x93, '”': 0x94, '‘': 0x91, '’': 0x92, '•': 0x95, '€': 0x80, '…': 0x85 };
+    let out = '';
+    for (const ch of String(s).normalize('NFC')) {
+      let c = especiales[ch] || ch.codePointAt(0);
+      if (!especiales[ch] && (c > 255 || c < 32 || (c >= 0x7f && c < 0xa0))) continue; // lo que la letra del PDF no tiene (emojis, etc.) se omite
+      const b = String.fromCharCode(c);
+      out += (b === '(' || b === ')' || b === '\\') ? '\\' + b : b;
+    }
+    return out.replace(/ {2,}/g, ' '); // si se omitió un emoji, que no quede un espacio doble
+  }
+
+  // equipo: null (local sin equipo) o { conFijo } → agrega "Atendió" a la tabla y el resumen por persona.
+  function crearPdf(regs, periodoNombre, equipo) {
+    const W = 595, H = 842, M = 40; // hoja A4, en puntos
+    const col = { tinta: '0.17 0.13 0.15', gris: '0.45 0.40 0.42', rosa: '0.72 0.28 0.48', verde: '0.12 0.48 0.23',
+      naranja: '0.71 0.33 0.04', fondo: '0.965 0.89 0.925', suave: '0.98 0.965 0.957', linea: '0.90 0.87 0.86' };
+    const T = (x, y, s, tam = 10, negrita = false, c = col.tinta) =>
+      `BT /${negrita ? 'F2' : 'F1'} ${tam} Tf ${c} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfTexto(s)}) Tj ET\n`;
+    const TD = (xDer, y, s, tam = 10, negrita = false, c = col.tinta) => T(xDer - ancho(s, tam, negrita), y, s, tam, negrita, c);
+    const clave = r => r.fecha || '9999';
+    const orden = regs.slice().sort((a, b) => clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : 0);
+    const suma = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+    const ok = orden.filter(r => r.comprobante), espera = orden.filter(r => !r.comprobante);
+    // "Por medio de pago" muestra lo cobrado (lo que está en espera todavía no entró).
+    const porMedio = {};
+    ok.forEach(r => { const m = r.medio || 'Sin medio'; porMedio[m] = porMedio[m] || []; porMedio[m].push(r); });
+    const negocio = S.config.negocio || 'Mi negocio';
+    const ahora = new Date();
+    const titulo = periodoNombre === 'completo' ? 'Resumen completo' : 'Resumen de ' + periodoNombre;
+
+    const paginas = [];
+    let c = '', y = H - M;
+
+    // Encabezado
+    c += T(M, y - 8, 'Tiky', 11, true, col.rosa); y -= 34;
+    c += T(M, y, recortar(negocio, W - 2 * M, 20, true), 20, true); y -= 18;
+    c += T(M, y, `${titulo} · generado el ${pad(ahora.getDate())}/${pad(ahora.getMonth() + 1)}/${ahora.getFullYear()} ${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`, 10, false, col.gris);
+    y -= 26;
+
+    // Resumen
+    const medios = Object.keys(porMedio);
+    const lineas = 5 + medios.length;
+    const alto = lineas * 16 + 14;
+    c += `${col.suave} rg ${M} ${(y - alto + 12).toFixed(1)} ${W - 2 * M} ${alto} re f\n`;
+    c += T(M + 12, y - 4, `Total cobrado: ${fmtMonto(suma(ok))}`, 13, true); y -= 20;
+    c += T(M + 12, y, `Registros: ${orden.length}`); y -= 16;
+    c += T(M + 12, y, `Con comprobante: ${ok.length} (${fmtMonto(suma(ok))})`, 10, false, col.verde); y -= 16;
+    c += T(M + 12, y, `En espera, falta cobrar: ${espera.length} (${fmtMonto(suma(espera))})`, 10, false, col.naranja); y -= 16;
+    c += T(M + 12, y, 'Cobrado por medio de pago:', 10, true); y -= 16;
+    medios.forEach(m => {
+      c += T(M + 24, y, recortar(`· ${m}: ${fmtMonto(suma(porMedio[m]))} (${porMedio[m].length})`, W - 2 * M - 36, 10, false));
+      y -= 16;
+    });
+    y -= 18;
+
+    const saltoSiFalta = alto => { if (y < M + alto) { paginas.push(c); c = ''; y = H - M - 10; } };
+
+    // Equipo: cuánto cobró cada uno y cuánto le toca (solo lo ve el dueño/a).
+    if (equipo) {
+      const res = resumenEquipo(orden, equipo.conFijo);
+      c += T(M, y, 'Equipo', 13, true); y -= 8;
+      c += `${col.linea} RG 0.8 w ${M} ${y.toFixed(1)} m ${W - M} ${y.toFixed(1)} l S\n`; y -= 16;
+      res.filas.forEach(f => {
+        saltoSiFalta(60);
+        const izq = `${f.nombre}${f.rol === 'dueno' ? ' (dueño/a)' : ''} · ${f.ventas} venta${f.ventas === 1 ? '' : 's'} · cobrado ${fmtMonto(f.cobrado)}`;
+        c += T(M + 6, y, recortar(izq, 330, 10, true), 10, true);
+        if (f.rol === 'empleado') c += TD(W - M - 6, y, `Le toca ${fmtMonto(f.corresponde)}`, 10, true, col.rosa);
+        y -= 14;
+        const det = f.rol === 'empleado' ? comoCobra(equipo.conFijo ? f : Object.assign({}, f, { fijo: 0 }))
+          : f.rol === 'otro' ? 'No está en la hoja Equipo' : '';
+        const esp = f.espera ? `${det ? ' · ' : ''}+ ${fmtMonto(f.espera)} en espera (no cuenta)` : '';
+        if (det || esp) { c += T(M + 6, y, recortar(det + esp, W - 2 * M - 12, 9, false), 9, false, col.gris); y -= 14; }
+        y -= 4;
+      });
+      saltoSiFalta(80);
+      c += T(M + 6, y, 'Sueldos y comisiones', 10, true) + TD(W - M - 6, y, fmtMonto(res.pagos), 10, true); y -= 16;
+      c += T(M + 6, y, 'Queda para el local', 11, true, col.verde) + TD(W - M - 6, y, fmtMonto(res.queda), 11, true, col.verde); y -= 14;
+      if (!equipo.conFijo) { c += T(M + 6, y, 'En "Todo" no se suman los sueldos fijos (son por mes).', 9, false, col.gris); y -= 14; }
+      y -= 18;
+      saltoSiFalta(80);
+    }
+
+    // Tabla (con equipo, la columna del nombre se achica para que entre "Atendió")
+    const X = equipo
+      ? { fecha: M + 6, nombre: M + 72, atendio: M + 190, medio: M + 270, montoDer: M + 416, comp: M + 430 }
+      : { fecha: M + 6, nombre: M + 72, medio: M + 262, montoDer: M + 416, comp: M + 430 };
+    const finNombre = equipo ? X.atendio : X.medio;
+    const encabezado = () => {
+      c += `${col.fondo} rg ${M} ${(y - 6).toFixed(1)} ${W - 2 * M} 20 re f\n`;
+      c += T(X.fecha, y, 'Fecha', 9, true) + T(X.nombre, y, 'Nombre', 9, true) + T(X.medio, y, 'Medio de pago', 9, true)
+        + (equipo ? T(X.atendio, y, 'Atendió', 9, true) : '')
+        + TD(X.montoDer, y, 'Monto', 9, true) + T(X.comp, y, 'Comprobante', 9, true);
+      y -= 21;
+    };
+    encabezado();
+    orden.forEach(r => {
+      if (y < M + 40) { paginas.push(c); c = ''; y = H - M - 10; encabezado(); }
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(r.fecha || '') ? fmtDia(r.fecha) : 'Sin fecha';
+      const monto = fmtMonto(Number(r.monto) || 0);
+      const espacioMedio = X.montoDer - ancho(monto, 9, false) - 12 - X.medio; // que el medio nunca toque el monto
+      c += T(X.fecha, y, fecha, 9)
+        + T(X.nombre, y, recortar(`${r.nombre} ${r.apellido || ''}`.trim(), finNombre - X.nombre - 8, 9, false), 9)
+        + (equipo ? T(X.atendio, y, recortar(nombreAtendio(r), X.medio - X.atendio - 8, 9, false), 9) : '')
+        + T(X.medio, y, recortar(r.medio || '', Math.min(96, espacioMedio), 9, false), 9)
+        + TD(X.montoDer, y, monto, 9)
+        + T(X.comp, y, r.comprobante ? 'Sí' : 'En espera', 9, true, r.comprobante ? col.verde : col.naranja);
+      c += `${col.linea} RG 0.5 w ${M} ${(y - 6).toFixed(1)} m ${W - M} ${(y - 6).toFixed(1)} l S\n`;
+      y -= 18;
+    });
+    if (y < M + 40) { paginas.push(c); c = ''; y = H - M - 10; }
+    y -= 4;
+    c += T(X.medio, y, 'Total cobrado', 10, true) + TD(X.montoDer, y, fmtMonto(suma(ok)), 10, true);
+    if (espera.length) {
+      if (y < M + 40) { paginas.push(c); c = ''; y = H - M - 10; }
+      y -= 16;
+      c += T(X.medio, y, 'En espera', 10, true, col.naranja) + TD(X.montoDer, y, fmtMonto(suma(espera)), 10, true, col.naranja);
+    }
+    paginas.push(c);
+
+    // Pie de página: "Página X de N"
+    const N = paginas.length;
+    const conPie = paginas.map((p, i) => p + T(M, 24, recortar(`Tiky · ${negocio}`, 300, 8, false), 8, false, col.gris)
+      + TD(W - M, 24, `Página ${i + 1} de ${N}`, 8, false, col.gris));
+
+    // Armado del archivo PDF
+    const objs = [];
+    objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[2] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    const kids = [];
+    conPie.forEach((contenido, i) => {
+      const nPag = 5 + i * 2, nCont = nPag + 1;
+      kids.push(`${nPag} 0 R`);
+      objs[nPag - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${nCont} 0 R >>`;
+      objs[nCont - 1] = `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`;
+    });
+    objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+    let pdf = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+    const offs = [];
+    objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  // Un .xlsx es un .zip con esos archivos adentro. Este arma el zip sin librerías.
+  const TABLA_CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = (c >>> 8) ^ TABLA_CRC[(c ^ b[i]) & 0xFF]; return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zipSinComprimir(archivos) {
+    const enc = new TextEncoder(), partes = [], central = [];
+    let offset = 0;
+    for (const a of archivos) {
+      const nom = enc.encode(a.nombre), crc = crc32(a.datos), tam = a.datos.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(8, 0, true);
+      lh.setUint16(12, 0x21, true); // fecha: 1/1/1980
+      lh.setUint32(14, crc, true); lh.setUint32(18, tam, true); lh.setUint32(22, tam, true); lh.setUint16(26, nom.length, true);
+      partes.push(new Uint8Array(lh.buffer), nom, a.datos);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+      ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, tam, true); ch.setUint32(24, tam, true);
+      ch.setUint16(28, nom.length, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), nom);
+      offset += 30 + nom.length + tam;
+    }
+    const tamCentral = central.reduce((s, p) => s + p.length, 0);
+    const fin = new DataView(new ArrayBuffer(22));
+    fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+    fin.setUint32(12, tamCentral, true); fin.setUint32(16, offset, true);
+    return new Blob([...partes, ...central, new Uint8Array(fin.buffer)],
+      { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  const nombreArchivo = () => (S.config.negocio || 'Registros').replace(/[\\/:*?"<>|]/g, '').trim() || 'Registros';
+
+  async function bajarArchivo(blob, nombre, preferirCompartir) {
+    // En iPhone (y en celus si se pide) se usa "Compartir": Guardar en Archivos, WhatsApp, mail…
+    // Si no se puede, descarga directa.
+    const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const esCelu = matchMedia('(pointer: coarse)').matches;
+    if ((esIOS || (preferirCompartir && esCelu)) && window.File && navigator.canShare) {
+      const archivo = new File([blob], nombre, { type: blob.type });
+      if (navigator.canShare({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: nombre }); return true; }
+        catch (e) { if (e.name === 'AbortError') return false; }
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return true;
+  }
+
+  $('#btnExcel').addEventListener('click', () => {
+    if (S.local === 'demo') { toast('En la demo no se descargan archivos (Excel ni PDF): es parte de la versión completa de Tiky.', true); return; }
+    const h = new Date();
+    $('#dlgExcel [data-periodo=este]').textContent = 'Este mes (' + MES.format(h) + ')';
+    $('#dlgExcel [data-periodo=pasado]').textContent = 'Mes pasado (' + MES.format(new Date(h.getFullYear(), h.getMonth() - 1, 1)) + ')';
+    $('#dlgExcel').showModal();
+  });
+  $('#btnExcelCancelar').addEventListener('click', () => $('#dlgExcel').close());
+  document.querySelectorAll('#dlgExcel [data-periodo]').forEach(b => b.addEventListener('click', async () => {
+    const p = periodo(b.dataset.periodo);
+    const regs = S.regs.filter(p.filtro);
+    if (!regs.length) { toast('No hay registros de ' + p.nombre + '.', true); return; }
+    const esPdf = $('#dlgExcel input[name=formato]:checked').value === 'pdf';
+    const nombre = `Tiky - ${nombreArchivo()} - ${p.nombre}.${esPdf ? 'pdf' : 'xlsx'}`;
+    $('#dlgExcel').close();
+    // Con equipo: resumen por persona. El sueldo fijo es por mes, así que en "Todo" no se suma.
+    const equipo = hayEquipo() ? { conFijo: b.dataset.periodo !== 'todo' } : null;
+    // El PDF en el celu se ofrece para compartir (WhatsApp, mail…); el Excel se descarga.
+    const blob = esPdf ? crearPdf(regs, p.nombre, equipo) : crearXlsx(regs, null, equipo);
+    if (await bajarArchivo(blob, nombre, esPdf)) toast(esPdf ? 'PDF listo ✓' : 'Excel listo ✓');
+  }));
+
+  /* =========================================================
+     Licencia de "Tiky Solo" (código de activación)
+     Cada código sirve para UN aparato. El servidor de licencias solo recibe
+     el código y un número al azar del aparato: nunca datos de clientas.
+     ========================================================= */
+  const fmtDia = iso => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
+  const fmtCodigo = c => {
+    const n = String(c).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // TKY-… son los códigos nuevos; los TLD-… (de cuando se llamaba Tildá) siguen valiendo.
+    return /^(TKY|TLD)[A-Z0-9]{8}$/.test(n) ? `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}` : n;
+  };
+  function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
+  function puedeCargar() {
+    if (!soloCelu() || !LICENCIAS) return true;
+    return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
+  }
+  function msgLicencia() {
+    if (!S.licencia) return 'Activá Tiky con tu código para empezar a cargar.';
+    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
+    if (S.licencia.estado !== 'activo') return `Este aparato ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
+    return `Tu licencia venció el ${fmtDia(S.licencia.vence)}. ${resto}`;
+  }
+  // Número al azar que identifica a este aparato (no dice nada de la persona).
+  function aparatoId() {
+    let a = LS.get('aparato', '');
+    if (!/^[\w-]{8,64}$/.test(a)) { a = nuevoId(); LS.set('aparato', a); }
+    return a;
+  }
+
+  async function pedirLicencia(accion, codigo) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 25000);
+    let res;
+    try {
+      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparatoId() }), signal: ctrl.signal });
+    } catch (e) { throw Object.assign(new Error('Sin conexión'), { red: true }); }
+    finally { clearTimeout(t); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw Object.assign(new Error('El servidor de licencias no respondió bien.'), { red: true }); }
+    if (!j.ok) throw new Error(j.error);
+    return j.data;
+  }
+
+  function pedirActivacion() {
+    const d = $('#dlgActivar'); if (d.open) return;
+    $('#formActivar').reset(); $('#activarError').hidden = true;
+    // Si ya tenía una licencia (trabada), puede cancelar y seguir viendo sus datos.
+    $('#btnActivarSalir').textContent = S.licencia ? 'Cancelar' : 'Volver';
+    d.showModal();
+  }
+  // Sin licencia no se puede cerrar con Esc; con una licencia trabada, sí (vuelve a ver sus datos).
+  $('#dlgActivar').addEventListener('cancel', e => { if (!S.licencia) e.preventDefault(); });
+  $('#avisoLicencia').addEventListener('click', e => { if (e.target.closest('[data-act=otro-codigo]')) pedirActivacion(); });
+  $('#formActivar').addEventListener('submit', async e => {
+    e.preventDefault();
+    const codigo = fmtCodigo(e.target.codigo.value);
+    const err = $('#activarError');
+    if (codigo.length < 8) { err.textContent = 'Revisá el código: tiene letras y números, como TKY-K7M3-Q9PX.'; err.hidden = false; return; }
+    const b = $('#btnActivar'); b.disabled = true; b.textContent = 'Activando…'; err.hidden = true;
+    try {
+      const d = await pedirLicencia('activar', codigo);
+      S.licencia = { codigo, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
+      S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      guardarEnCelu(); render(); pintarEstado();
+      $('#dlgActivar').close();
+      toast('¡Tiky activada! ✓');
+      abrirAjustes();
+    } catch (er) {
+      err.textContent = er.red ? 'No hay conexión. Para activar necesitás internet (solo esta vez).' : er.message;
+      err.hidden = false;
+    } finally { b.disabled = false; b.textContent = 'Activar'; }
+  });
+  $('#btnActivarDemo').addEventListener('click', () => { $('#dlgActivar').close(); entrar('demo'); });
+  $('#btnActivarSalir').addEventListener('click', () => {
+    $('#dlgActivar').close();
+    if (S.licencia) return; // tenía una licencia trabada: se queda viendo sus datos
+    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
+  });
+
+  // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
+  let verificando = false;
+  async function verificarLicencia() {
+    if (!LICENCIAS || !soloCelu() || !S.licencia || verificando) return;
+    const urgente = S.licencia.estado !== 'activo' || licenciaVencida(); // si está trabada, chequea siempre (por si ya renovó)
+    // Se chequea cada vez que se abre o se vuelve a la app (como mucho cada 5 minutos):
+    // así, si la bloqueás o vence, se traba enseguida (cuando haya internet).
+    if (!urgente && Date.now() - (S.licencia.verificada || 0) < 5 * 60e3) return;
+    verificando = true;
+    try {
+      const d = await pedirLicencia('verificar', S.licencia.codigo);
+      if (!soloCelu() || !S.licencia) return;
+      if (d.estado === 'activo') {
+        Object.assign(S.licencia, { negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '' });
+        S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      } else {
+        Object.assign(S.licencia, { estado: 'invalido', motivo: d.motivo || '' });
+      }
+      S.licencia.verificada = Date.now();
+      guardarEnCelu(); render(); pintarEstado();
+    } catch (e) { /* sin internet o error del servidor: se sigue con lo último que se sabía */ }
+    finally { verificando = false; }
+  }
+
+  /* =========================================================
+     Modo "solo en este celu": ajustes y copia de seguridad
+     ========================================================= */
+  const FA = $('#formAjustes');
+  function abrirAjustes() {
+    FA.negocio.value = (S.licencia && S.licencia.negocio) || S.config.negocio || '';
+    FA.negocio.readOnly = !!S.licencia; // con licencia, el nombre viene fijo en el código
+    $('#notaNegocio').hidden = !S.licencia;
+    FA.medios.value = (S.config.medios && S.config.medios.length ? S.config.medios : MEDIOS_DEF).join(', ');
+    FA.persona.value = S.config.persona || 'Clienta';
+    FA.moneda.value = S.config.moneda || '$';
+    // PIN para abrir: nunca se muestra (solo se guarda su "huella"); se puede poner, cambiar o sacar.
+    const conPin = !!pinApp();
+    FA.pinApp.value = ''; FA.sacarPin.checked = false;
+    $('#estadoPinApp').textContent = conPin
+      ? 'Activado: la app lo pide cada vez que se abre. Para cambiarlo, escribí uno nuevo.'
+      : 'Si lo ponés, la app lo pide cada vez que se abre, así nadie más ve tus cobranzas. Si te lo olvidás, lo sacás con tu código de activación.';
+    $('#lblPinApp').textContent = conPin ? 'PIN nuevo (dejalo vacío para no cambiarlo)' : 'PIN (de 4 a 8 números)';
+    $('#filaSacarPin').hidden = !conPin;
+    // En la nube los ajustes son del negocio (los ven todos los celus); el PIN para abrir es solo de Tiky Solo.
+    FA.querySelector('.bloque-pin').hidden = !soloCelu();
+    FA.querySelector('.ayuda').textContent = esNube() ? 'Se guardan cifrados y los usan todos los celus de tu negocio.' : 'Se guardan solo en este celu.';
+    $('#ajustesError').hidden = true;
+    $('#dlgAjustes').showModal();
+  }
+  FA.addEventListener('submit', async e => {
+    e.preventDefault();
+    const error = t => { const p = $('#ajustesError'); p.textContent = t; p.hidden = false; };
+    const negocio = S.licencia ? S.licencia.negocio : FA.negocio.value.trim().slice(0, 100);
+    if (!negocio) return error('Poné el nombre del negocio.');
+    const nuevoPin = FA.pinApp.value.trim();
+    if (nuevoPin && !FA.sacarPin.checked && !/^\d{4,8}$/.test(nuevoPin)) return error('El PIN tiene que tener entre 4 y 8 números.');
+    const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
+    S.config = {
+      negocio,
+      medios: medios.length ? medios : MEDIOS_DEF,
+      moneda: FA.moneda.value.trim().slice(0, 5) || '$',
+      persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
+    };
+    let msg = 'Ajustes guardados ✓';
+    if (FA.sacarPin.checked) { LS.del(clave('pinApp')); msg = 'Listo: la app ya no pide PIN'; }
+    else if (nuevoPin) {
+      const sal = nuevoId();
+      LS.set(clave('pinApp'), { sal, huella: await huellaPin(nuevoPin, sal) });
+      msg = '🔒 PIN guardado: desde ahora la app lo pide al abrirse';
+    }
+    $('#dlgAjustes').close();
+    if (esNube()) { cambio({ t: 'config' }); toast(msg); return; } // se sube (cifrado) para todos los celus del negocio
+    guardarEnCelu(); render(); pintarEstado();
+    toast(msg);
+  });
+
+  /* ---------- PIN para abrir (solo Tiky Solo) ----------
+     No cifra los datos: es una traba para que otro que agarra el celu no vea las cobranzas.
+     Se guarda solo una "huella" del PIN (SHA-256 con sal), nunca el PIN en sí.
+     Se pide al abrir la app y al volver después de más de 2 minutos afuera. */
+  const BLOQUEO_TRAS = 2 * 60000;
+  const pinApp = () => soloCelu() ? LS.get(clave('pinApp'), null) : null;
+  const soloLetras = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  async function huellaPin(pin, sal) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sal + ':' + pin));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  let ocultaDesde = 0, fallosPinApp = 0, esperaPinApp = 0;
+  function bloquear() {
+    const d = $('#dlgBloqueo');
+    if (!pinApp() || (d.open && !d._cerrando)) return;
+    // Cierra lo que haya abierto (un formulario a medias, etc.) para que no quede nada a la vista.
+    document.querySelectorAll('dialog[open]').forEach(x => { if (x !== d && x.id !== 'dlgActivar') x.close(); });
+    $('#formBloqueo').reset(); $('#bloqueoError').hidden = true; $('#olvidePin').hidden = true;
+    d.showModal();
+    setTimeout(() => $('#formBloqueo').pin.focus(), 60);
+  }
+  $('#dlgBloqueo').addEventListener('cancel', e => e.preventDefault()); // no se cierra con "atrás"
+  $('#formBloqueo').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#bloqueoError'), p = pinApp();
+    if (Date.now() < esperaPinApp) {
+      err.textContent = `Esperá ${Math.ceil((esperaPinApp - Date.now()) / 1000)} segundos y probá de nuevo.`; err.hidden = false; return;
+    }
+    if (!p || await huellaPin(e.target.pin.value.trim(), p.sal) === p.huella) {
+      fallosPinApp = 0; $('#dlgBloqueo').close(); return;
+    }
+    e.target.pin.value = '';
+    if (++fallosPinApp >= 5) { fallosPinApp = 0; esperaPinApp = Date.now() + 30000; err.textContent = 'Demasiados intentos. Esperá 30 segundos.'; }
+    else err.textContent = 'PIN incorrecto.';
+    err.hidden = false;
+  });
+  $('#btnOlvidePin').addEventListener('click', () => { $('#olvidePin').hidden = false; $('#formBloqueo').codigo.focus(); });
+  $('#btnSacarConCodigo').addEventListener('click', () => {
+    const err = $('#bloqueoError');
+    if (!S.licencia) { err.textContent = 'Sin código de activación no se puede sacar. Hablá con quien te instaló Tiky.'; err.hidden = false; return; }
+    if (soloLetras($('#formBloqueo').codigo.value) !== soloLetras(S.licencia.codigo)) {
+      err.textContent = 'Ese no es el código de esta app. Revisalo (está en el mensaje que te mandaron).'; err.hidden = false; return;
+    }
+    LS.del(clave('pinApp')); fallosPinApp = 0;
+    $('#dlgBloqueo').close();
+    toast('Listo: sacamos el PIN. Si querés, poné uno nuevo en ⚙ Ajustes.');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') ocultaDesde = Date.now();
+    else if (ocultaDesde && Date.now() - ocultaDesde > BLOQUEO_TRAS) bloquear();
+  });
+  $('#btnAjustes').addEventListener('click', abrirAjustes);
+  $('#btnAjustesCancelar').addEventListener('click', () => $('#dlgAjustes').close());
+
+  // La copia es un Excel normal (se puede abrir y mirar) que además lleva adentro todo lo
+  // necesario para recuperar la app: ajustes + registros.
+  $('#btnCopia').addEventListener('click', async () => {
+    const datos = { app: 'Tiky', version: 1, creada: new Date().toISOString(), config: S.config, registros: S.regs };
+    const blob = crearXlsx(S.regs, JSON.stringify(datos));
+    const nombre = `Tiky - copia de seguridad - ${nombreArchivo()} - ${isoDe(new Date())}.xlsx`;
+    if (await bajarArchivo(blob, nombre, true)) {
+      S.ultimaCopia = Date.now(); guardarEnCelu(); pintarEstado();
+      toast('Copia lista ✓ Guardala fuera del celu: WhatsApp, mail o Drive');
+    }
+  });
+
+  const limpiarReg = r => ({
+    id: /^[\w-]{1,64}$/.test(String((r && r.id) || '')) ? String(r.id) : nuevoId(),
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test((r && r.fecha) || '') ? r.fecha : '',
+    nombre: String((r && r.nombre) || '').trim().slice(0, 100),
+    apellido: String((r && r.apellido) || '').trim().slice(0, 100),
+    monto: Number(r && r.monto) || 0,
+    medio: String((r && r.medio) || '').trim().slice(0, 100),
+    comprobante: !!(r && r.comprobante),
+    creado: r && typeof r.creado === 'string' && !isNaN(new Date(r.creado)) ? r.creado : undefined,
+  });
+
+  // Lee la copia: el Excel de "Guardar copia" (o una copia vieja en .json).
+  async function leerCopia(archivo) {
+    const buf = new Uint8Array(await archivo.arrayBuffer());
+    if (buf[0] === 0x50 && buf[1] === 0x4B) { // empieza con "PK": es un .xlsx (un zip)
+      const txt = await sacarDelZip(buf, ARCHIVO_COPIA);
+      return txt ? JSON.parse(txt) : null;
+    }
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+
+  // Busca un archivo adentro de un zip y devuelve su texto (o null si no está).
+  async function sacarDelZip(buf, buscado) {
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let fin = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+    }
+    if (fin < 0) return null;
+    const dec = new TextDecoder();
+    let p = dv.getUint32(fin + 16, true);
+    for (let k = dv.getUint16(fin + 10, true); k > 0; k--) {
+      if (dv.getUint32(p, true) !== 0x02014b50) return null;
+      const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true);
+      const ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true);
+      if (dec.decode(buf.subarray(p + 46, p + 46 + ln)) === buscado) {
+        const off = dv.getUint32(p + 42, true);
+        const ini = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+        const datos = buf.subarray(ini, ini + tam);
+        if (metodo === 0) return dec.decode(datos);
+        if (metodo === 8 && window.DecompressionStream) { // por si algún programa lo recomprimió
+          return await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        }
+        return null;
+      }
+      p += 46 + ln + le + lc;
+    }
+    return null;
+  }
+
+  $('#btnAbrirCopia').addEventListener('click', () => $('#archivoCopia').click());
+  $('#archivoCopia').addEventListener('change', async e => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    let datos = null;
+    try { datos = await leerCopia(archivo); } catch (er) {}
+    // (Las copias guardadas cuando la app se llamaba "Tildá" también se pueden abrir.)
+    if (!datos || !['Tiky', 'Tildá'].includes(datos.app) || !Array.isArray(datos.registros)) {
+      toast('Ese archivo no es una copia de Tiky. Elegí el que bajaste con "💾 Guardar copia".', true);
+      return;
+    }
+    const regs = datos.registros.map(limpiarReg).filter(r => r.nombre);
+    const d = new Date(datos.creada);
+    const cuando = isNaN(d) ? 'fecha desconocida' : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    if (!confirm(`Vas a reemplazar lo que hay en este celu (${S.regs.length} registros) por la copia del ${cuando} (${regs.length} registros). ¿Seguir?`)) return;
+    const c = datos.config || {};
+    S.config = {
+      negocio: String(c.negocio || '').slice(0, 100),
+      medios: Array.isArray(c.medios) && c.medios.length ? c.medios.map(m => String(m).slice(0, 100)) : MEDIOS_DEF,
+      moneda: String(c.moneda || '$').slice(0, 5),
+      persona: String(c.persona || 'Clienta').slice(0, 40),
+    };
+    if (S.licencia) S.config.negocio = S.licencia.negocio; // el nombre de la licencia no se pisa con el de la copia
+    S.base = regs; S.outbox = []; S.ultimaCopia = Date.now();
+    recalcular(); guardarEnCelu(); render(); pintarEstado();
+    toast('Copia recuperada ✓');
+  });
+
+  /* =========================================================
+     Tema: automático (como el celu) → claro → noche
+     ========================================================= */
+  const TEMAS = ['auto', 'claro', 'oscuro'];
+  const ICONO_TEMA = { auto: '🌓', claro: '☀️', oscuro: '🌙' };
+  const NOMBRE_TEMA = { auto: 'Automático (como el celu)', claro: 'Modo claro', oscuro: 'Modo noche' };
+  function temaGuardado() { try { const t = localStorage.getItem('tema'); return TEMAS.includes(t) ? t : 'auto'; } catch (e) { return 'auto'; } }
+  function aplicarTema(t) {
+    if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
+    $('#btnTema').textContent = ICONO_TEMA[t];
+    $('#btnTema').title = NOMBRE_TEMA[t] + ' (tocá para cambiar)';
+    // La barra de arriba del celu toma el mismo color de fondo.
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  }
+  $('#btnTema').addEventListener('click', () => {
+    const t = TEMAS[(TEMAS.indexOf(temaGuardado()) + 1) % TEMAS.length];
+    try { localStorage.setItem('tema', t); } catch (e) {}
+    // Si el celu lo permite, el cambio claro/noche se funde suave en vez de saltar.
+    if (document.startViewTransition && !sinMovimiento()) document.startViewTransition(() => aplicarTema(t));
+    else aplicarTema(t);
+    toast(NOMBRE_TEMA[t]);
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => aplicarTema(temaGuardado()));
+  aplicarTema(temaGuardado());
+
+  /* =========================================================
+     Eventos generales
+     ========================================================= */
+  $('#btnCancelar').addEventListener('click', () => $('#dlg').close());
+  $('#btnNueva').addEventListener('click', () => abrirForm(null));
+  $('#btnActualizar').addEventListener('click', sincronizar);
+  $('#buscar').addEventListener('input', e => { S.q = e.target.value.trim(); render(); });
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+    if (S.filtro === b.dataset.filtro) return;
+    S.filtro = b.dataset.filtro; animarTodo = true; render();
+  }));
+  // Al bajar, la barra de arriba toma una sombrita (se nota que queda fija).
+  addEventListener('scroll', () => $('header').classList.toggle('con-sombra', scrollY > 4), { passive: true });
+  $('#lista').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('.item').dataset.id;
+    if (b.dataset.act === 'editar') abrirForm(S.regs.find(r => r.id === id));
+    else alternarComprobante(id);
+  });
+
+  // Reintentos: cuando vuelve internet, cuando se vuelve a abrir la app y cada 30 s si hay pendientes.
+  window.addEventListener('online', sincronizar);
+  window.addEventListener('offline', () => { if (S.local) { S.estado = 'offline'; S.errorMsg = 'Sin conexión'; pintarEstado(); } });
+  // Al volver a la app: se repinta (si pasó la medianoche, "Hoy" pasa a ser el día nuevo aunque no haya internet) y se sincroniza.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); verificarLicencia(); }
+  });
+  setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
+  // A las 00 "Hoy" arranca limpio aunque la app esté abierta en el mostrador (quedan solo los en espera).
+  (function aLaMedianoche() {
+    const h = new Date(), manana = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1, 0, 0, 5);
+    setTimeout(() => { if (S.local) { render(); pintarEstado(); } aLaMedianoche(); }, manana - h);
+  })();
+  // Tiky Solo: aunque la dejen abierta todo el día en el mostrador, la licencia se vuelve a
+  // chequear sola (verificarLicencia ya se frena a sí misma para no consultar más de cada 5 minutos).
+  setInterval(() => { if (document.visibilityState === 'visible') verificarLicencia(); }, 60000);
+
+  // Guarda la app en el celu para que abra sin internet.
+  // (El "?v=3" identifica al guardián nuevo, el que deja pasar la búsqueda de versiones.)
+  const SW_URL = 'sw.js?v=3';
+  // (La página de prueba no lo instala: así no se mezcla con la app de verdad.)
+  if (!PRUEBA && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register(SW_URL).catch(() => {});
+  }
+
+  /* ---------- Aviso de versión nueva ----------
+     Cada tanto mira si en GitHub hay un index.html con otra VERSION. Si hay, muestra un cartel
+     con "Actualizar": guarda la página nueva en el celu y recarga (los pendientes no se pierden,
+     están guardados en el celu). Después de actualizar muestra una vez las NOVEDADES. */
+  let ultimaBusqueda = 0, versionNueva = null;
+  async function buscarVersionNueva(urgente) {
+    if (PRUEBA) return; // la página de prueba no se "actualiza" sola
+    if (!navigator.onLine || document.visibilityState !== 'visible' || versionNueva) return;
+    if (!urgente && Date.now() - ultimaBusqueda < 5 * 60000) return;
+    // Si el celu todavía tiene el guardián viejo, esperamos a la próxima apertura (ya viene el nuevo).
+    const ctrl = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    if (ctrl && !ctrl.scriptURL.endsWith(SW_URL)) return;
+    ultimaBusqueda = Date.now();
+    try {
+      const res = await fetch('./index.html?buscar-version=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const html = await res.text();
+      const m = html.match(/const VERSION = '([^']+)'/);
+      if (!m || m[1] === VERSION) return;
+      versionNueva = { numero: m[1], html };
+      pintarAvisoVersion();
+    } catch (e) {}
+  }
+
+  function pintarAvisoVersion() {
+    const el = $('#avisoVersion');
+    if (PRUEBA) { el.hidden = true; return; }
+    if (versionNueva) {
+      el.innerHTML = '✨ <b>Hay una versión nueva de Tiky</b> (' + esc(versionNueva.numero) + ').'
+        + '<div class="botones"><button type="button" class="pri" data-act="actualizar">Actualizar ahora</button></div>';
+      el.hidden = false; return;
+    }
+    // (Quien ya la usaba desde antes de este aviso no tiene 'versionVista', pero sí 'ultimoLocal'.)
+    const vista = LS.get('versionVista', LS.get('ultimoLocal', null) ? 'anterior' : null);
+    if (vista !== VERSION) {
+      LS.set('versionVista', VERSION);
+      // Solo a quien ya la usaba (a alguien que recién la instala no le decimos "se actualizó").
+      if (vista && NOVEDADES) {
+        el.innerHTML = '✨ <b>Tiky se actualizó a la versión ' + esc(VERSION) + '</b><br>' + esc(NOVEDADES)
+          + '<div class="botones"><button type="button" data-act="cerrar-aviso">Entendido</button></div>';
+        el.hidden = false; return;
+      }
+    }
+    el.hidden = true;
+  }
+
+  async function actualizarAhora() {
+    const b = $('#avisoVersion [data-act=actualizar]');
+    if (b) { b.disabled = true; b.textContent = 'Actualizando…'; }
+    try {
+      // Dejamos la página nueva guardada en el celu, así al recargar abre la nueva (también sin internet).
+      for (const k of await caches.keys()) {
+        if (!k.startsWith('tilda-')) continue;
+        const c = await caches.open(k);
+        await c.put(new Request('./index.html'),
+          new Response(versionNueva.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      }
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+    } catch (e) {}
+    location.reload();
+  }
+
+  $('#avisoVersion').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'actualizar') actualizarAhora();
+    else $('#avisoVersion').hidden = true;
+  });
+  document.addEventListener('visibilitychange', () => buscarVersionNueva());
+  window.addEventListener('online', () => buscarVersionNueva());
+  setInterval(() => buscarVersionNueva(), 60000);
+  setTimeout(() => buscarVersionNueva(true), 3000);
+  pintarAvisoVersion();
+
+  /* ---------- Arranque ---------- */
+  $('#version').textContent = 'Tiky · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
+  if (PRUEBA) {
+    // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
+    // Siempre la demo… salvo que se pida probar Tiky Equipo en la nube (prueba.html?l=nube).
+    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales) · <a href="?l=nube">Probar Tiky Equipo en la nube →</a>';
+    if (extraerLocal(location.search) === 'nube') entrar('nube');
+    else { ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true); entrar('demo'); }
+  } else {
+    const desdeLink = extraerLocal(location.search);
+    const local = desdeLink || LS.get('ultimoLocal', null);
+    if (local) entrar(local); else mostrarConectar();
+  }
+</script>
+</body>
+</html>
