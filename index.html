@@ -507,6 +507,7 @@
     <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
     <p class="ayuda" id="notaNegocio" hidden>El nombre viene con tu código de activación.</p>
     <label id="filaTuNombre" hidden>Tu nombre (aparece en "¿Quién atendió?")<input name="tuNombre" autocomplete="given-name" autocapitalize="words" placeholder="Ej: Caro"></label>
+    <label class="tilde-check" id="filaTotales" hidden style="margin-bottom:14px"><input type="checkbox" name="totalesEmpleados"> Mostrarle a cada empleado el total de lo que cobró</label>
     <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
     <div class="dos">
       <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
@@ -1135,7 +1136,8 @@
       const c = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'config', 'general')));
       if (c.exists() && c.data().datos) config = Object.assign({}, CONFIG_DEF, await descifrar(k, c.data().datos));
       if (soyDuena && ops.some(op => op.t === 'config')) { // la dueña cambió los ajustes: se suben (cifrados)
-        const nueva = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona, dueno: S.config.dueno || '' };
+        const nueva = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona, dueno: S.config.dueno || '',
+          totalesEmpleados: !!S.config.totalesEmpleados };
         await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, nueva), actualizado: ahora(), borrado: false }));
         config = Object.assign({}, CONFIG_DEF, nueva);
       }
@@ -1505,6 +1507,10 @@
     const sumar = l => l.reduce((s, r) => s + (Number(r.monto) || 0), 0);
     const esperaDeHoy = sumar(deHoy.filter(r => !r.comprobante));
     ponerNumero($('#totalHoy'), sumar(deHoy.filter(r => r.comprobante)), fmtMonto);
+    // Equipo: si la dueña no lo permite, el empleado no ve la suma de lo que cobró.
+    const sinTotales = esNube() && esEmpleado() && !S.config.totalesEmpleados;
+    $('#totalHoy').closest('.stat').hidden = sinTotales;
+    $('.resumen').style.gridTemplateColumns = sinTotales ? '1fr 1fr' : '';
     $('#esperaHoy').textContent = esperaDeHoy ? '+ ' + fmtMonto(esperaDeHoy) + ' en espera' : '';
     ponerNumero($('#nHoy'), deHoy.length, String);
     ponerNumero($('#nEspera'), enEspera.length, String);
@@ -1528,7 +1534,7 @@
       const deHoyL = l.filter(r => r.fecha === hoy);
       $('#lista').innerHTML = (deHoyL.length ? tarjetas(deHoyL, pendientes) : `<p class="vacio">Todavía no cargaste ${esc(w.pl)} hoy.</p>`)
         + `<h2 class="titulo-viejos">⏳ Quedaron en espera de días anteriores</h2>`
-        + `<p class="sub-viejos">Siguen acá hasta que te paguen. Falta cobrar ${esc(fmtMonto(sumar(viejos)))}.</p>`
+        + `<p class="sub-viejos">Siguen acá hasta que te paguen.${sinTotales ? '' : ` Falta cobrar ${esc(fmtMonto(sumar(viejos)))}.`}</p>`
         + tarjetas(viejos, pendientes);
       return;
     }
@@ -1545,7 +1551,7 @@
     // En la pestaña "En espera", arriba de todo: cuánto falta cobrar y que todavía no suma.
     const nota = S.filtro === 'espera' && !S.q ? `
       <div class="nota-espera">
-        <b>⏳ Falta cobrar ${esc(fmtMonto(sumar(l)))}</b>
+        <b>⏳ ${sinTotales ? 'En espera' : 'Falta cobrar ' + esc(fmtMonto(sumar(l)))}</b>
         Todavía no suma a lo cobrado. Cuando te muestren el comprobante, tocá el botón naranja y se suma solo.
       </div>` : '';
     $('#lista').innerHTML = nota + tarjetas(l, pendientes);
@@ -2714,6 +2720,8 @@
     FA.querySelector('.bloque-pin').hidden = !soloCelu();
     $('#filaTuNombre').hidden = !soyDuenaNube();
     FA.tuNombre.value = S.config.dueno || '';
+    $('#filaTotales').hidden = !soyDuenaNube();
+    FA.totalesEmpleados.checked = !!S.config.totalesEmpleados;
     FA.querySelector('.ayuda').textContent = esNube() ? 'Se guardan cifrados y los usan todos los celus de tu negocio.' : 'Se guardan solo en este celu.';
     $('#ajustesError').hidden = true;
     $('#dlgAjustes').showModal();
@@ -2732,7 +2740,10 @@
       moneda: FA.moneda.value.trim().slice(0, 5) || '$',
       persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
     });
-    if (soyDuenaNube()) S.config.dueno = FA.tuNombre.value.trim().slice(0, 40);
+    if (soyDuenaNube()) {
+      S.config.dueno = FA.tuNombre.value.trim().slice(0, 40);
+      S.config.totalesEmpleados = FA.totalesEmpleados.checked; // ¿los empleados ven la suma de lo que cobraron?
+    }
     let msg = 'Ajustes guardados ✓';
     if (FA.sacarPin.checked) { LS.del(clave('pinApp')); msg = 'Listo: la app ya no pide PIN'; }
     else if (nuevoPin) {
