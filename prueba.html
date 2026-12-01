@@ -1080,6 +1080,67 @@
     } catch (e) { throw errorNube(e); }
   }
 
+  /* ---------- En vivo ----------
+     Mientras la app está en pantalla, Firebase le AVISA al celu cuando hay una venta nueva o cambia algo
+     (no se pregunta cada tantos segundos: si no pasa nada, no gasta nada). Al salir de la app se apaga. */
+  let escuchas = [], firmaEscucha = '';
+  function dejarDeEscuchar() {
+    escuchas.forEach(f => { try { f(); } catch (e) {} });
+    escuchas = []; firmaEscucha = '';
+  }
+  function nombreDeNube(m) {
+    const n = negocioNube();
+    if (m === n) return String(S.config.yo || '').trim() || 'Dueño/a';
+    return ((S.nube.miembros || []).find(x => x.uid === m) || {}).nombre || 'Sin nombre';
+  }
+  // Llegó algo nuevo de las ventas de "m": se descifra y se suma a lo que se ve, sin otra consulta.
+  async function alCambiarVentas(m, snap) {
+    if (!esNube() || !S.nube) return;
+    const n = negocioNube(), soyDuena = S.nube.uid === n, k = await llaveActual();
+    let hubo = false;
+    for (const ch of snap.docChanges()) {
+      const d = ch.doc;
+      if (ch.type === 'removed' || (d.metadata && d.metadata.hasPendingWrites)) continue; // lo propio, recién mandado: llega confirmado después
+      const v = d.data();
+      if (v.actualizado) S.nube.marcas[m] = Math.max(S.nube.marcas[m] || 0, v.actualizado.toMillis());
+      const i = S.base.findIndex(x => x.id === d.id);
+      if (v.borrado || !v.datos) {
+        if (i >= 0 && (S.base[i]._m || n) === m) { S.base.splice(i, 1); hubo = true; }
+        continue;
+      }
+      try {
+        const r = Object.assign(await descifrar(k, v.datos), { id: d.id, _m: m });
+        if (soyDuena) r.atendio = nombreDeNube(m);
+        if (i >= 0) S.base[i] = r; else S.base.push(r);
+        hubo = true;
+      } catch (e) {}
+    }
+    if (hubo) { recalcular(); guardarEnCelu(); render(); pintarEstado(); }
+  }
+  // La primera respuesta de cada escucha es "cómo está ahora": esa se saltea (ya se sincronizó).
+  const alCambiar = fn => { let primera = true; return () => { if (primera) { primera = false; return; } fn(); }; };
+  async function escucharNube() {
+    if (!esNube() || !S.nube || !fb || !fb.F.onSnapshot || document.visibilityState !== 'visible' || !navigator.onLine) return;
+    const n = negocioNube(), yo = S.nube.uid, soyDuena = yo === n, activo = soyDuena || S.nube.estado === 'activo';
+    const de = soyDuena ? (S.nube.miembros || []).filter(m => m.estado !== 'pendiente').map(m => m.uid) : activo ? [yo] : [];
+    const firma = [n, yo, S.nube.estado, ...de].join('|');
+    if (firma === firmaEscucha) return; // ya está escuchando lo mismo
+    dejarDeEscuchar(); firmaEscucha = firma;
+    const { F, db } = fb, sinError = () => {};
+    for (const m of de) {
+      const q = F.query(F.collection(db, 'negocios', n, 'miembros', m, 'ventas'),
+        F.where('actualizado', '>=', F.Timestamp.fromMillis(S.nube.marcas[m] || 0)), F.orderBy('actualizado'));
+      escuchas.push(F.onSnapshot(q, snap => alCambiarVentas(m, snap), sinError));
+    }
+    // Cosas que pasan poco (alguien pide unirse, lo aceptan o lo dan de baja, cambian los ajustes):
+    // ahí se hace una sincronización completa.
+    if (soyDuena) escuchas.push(F.onSnapshot(F.collection(db, 'negocios', n, 'miembros'), alCambiar(() => sincronizar()), sinError));
+    else escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'miembros', yo), alCambiar(() => sincronizar()), sinError));
+    if (activo) escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'config', 'general'), alCambiar(() => sincronizar()), sinError));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') dejarDeEscuchar(); });
+  window.addEventListener('offline', dejarDeEscuchar);
+
   // Sube los cambios pendientes y trae lo último de la planilla.
   let enCurso = null, repetir = false;
   async function sincronizar() {
@@ -1102,6 +1163,7 @@
         S.necesitaPin = false; S.estado = 'ok'; S.errorMsg = '';
         recalcular(); guardarEnCelu(); render();
         if (d.errores && d.errores.length) toast('Algunos cambios no se guardaron: ' + d.errores.join(' · '), true);
+        if (esNube()) escucharNube(); // desde acá, lo nuevo llega solo
       } catch (e) {
         if (S.local !== local) return;
         if (e.pin) { S.necesitaPin = true; S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
@@ -1503,6 +1565,7 @@
   function entrar(local) {
     // Tiky Equipo en la nube sin cuenta en este celu: primero hay que entrar.
     if (local === 'nube' && !LS.get('g:nube:nube', null)) { mostrarConectar(); abrirCuenta('entrar'); return; }
+    dejarDeEscuchar();
     S.local = local;
     if (PRUEBA) {} // la página de prueba no toca el local que recuerda la app de verdad
     else if (local === 'demo') LS.del('ultimoLocal'); else LS.set('ultimoLocal', local); // el demo no queda "recordado"
@@ -1549,6 +1612,7 @@
   $('#btnCambiar').addEventListener('click', () => {
     const n = S.outbox.length;
     if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
+    dejarDeEscuchar();
     LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
     mostrarConectar();
   });
@@ -1581,6 +1645,7 @@
       if (!confirm('Vas a cerrar sesión en este aparato: se borran el PIN y la copia guardada acá.\nTus datos siguen seguros en la planilla.'
         + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
     }
+    dejarDeEscuchar();
     borrarDelAparato(S.local);
     LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
     ponerLocalEnDireccion(null);
