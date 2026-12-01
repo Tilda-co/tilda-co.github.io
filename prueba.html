@@ -1807,7 +1807,8 @@
     const n = S.outbox.length;
     if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
     dejarDeEscuchar();
-    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
+    if (!PRUEBA) LS.del('ultimoLocal'); // (la página de prueba no toca lo que recuerda la app de verdad)
+    S.local = null; ponerLocalEnDireccion(null);
     mostrarConectar();
   });
 
@@ -1841,7 +1842,8 @@
     }
     dejarDeEscuchar();
     borrarDelAparato(S.local);
-    LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
+    if (!PRUEBA) LS.del('ultimoLocal');
+    S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
     ponerLocalEnDireccion(null);
     mostrarConectar();
     toast('Sesión cerrada en este aparato');
@@ -2749,7 +2751,8 @@
   $('#btnActivarSalir').addEventListener('click', () => {
     $('#dlgActivar').close();
     if (S.licencia) return; // tenía una licencia trabada: se queda viendo sus datos
-    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
+    if (!PRUEBA) LS.del('ultimoLocal');
+    S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
   });
 
   // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
@@ -3161,11 +3164,13 @@
     mostrarConectar();
     if (esIOS() && !enModoApp()) mostrarInstalarPrimero(inv); else mostrarUnirse(inv);
   } else if (PRUEBA) {
-    // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
-    // Siempre la demo… salvo que se pida probar Tiky Equipo en la nube (prueba.html?l=nube).
-    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales) · <a href="?l=nube">Probar Tiky Equipo en la nube →</a>';
-    if (extraerLocal(location.search) === 'nube') entrar('nube');
-    else { ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true); entrar('demo'); }
+    // Página de prueba: si ya entraste a un negocio en la nube, abre ese; si no, la pantalla de inicio.
+    // La demo, solo si la elegís (o con ?l=demo). Nunca toca el local que recuerda la app de verdad.
+    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales)';
+    const pedido = extraerLocal(location.search);
+    if (pedido === 'demo') entrar('demo');
+    else if (pedido === 'nube' || LS.get('g:nube:nube', null)) entrar('nube');
+    else mostrarConectar();
   } else {
     const desdeLink = extraerLocal(location.search);
     const local = desdeLink || LS.get('ultimoLocal', null);
