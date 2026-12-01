@@ -117,6 +117,8 @@
   .colores label:has(input:checked) { border-color: var(--accent); }
   .colores input:checked + span { animation: pop .35s var(--rebote); }
   .colores input:checked + span::after { content: "✓"; display: grid; place-items: center; height: 100%; color: #fff; font-weight: 800; }
+  .pasos-instalar { margin: 0 0 16px; padding-left: 22px; font-size: 15px; }
+  .pasos-instalar li { margin: 0 0 8px; }
   .qr { display: grid; place-items: center; margin: 0 auto 12px; padding: 12px; width: 236px; height: 236px; background: #fff; border-radius: 16px; }
   .qr img, .qr svg { width: 212px; height: 212px; image-rendering: pixelated; }
   .miembro { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -374,6 +376,7 @@
     </form>
     <p style="text-align:center;margin:14px 0 0">
       <button class="link" id="btnEntrarNegocio">Ya tengo mi negocio: entrar</button><span id="sepEntrar"> ·</span>
+      <button class="link" id="btnTengoInvitacion">Me invitaron a un equipo</button> ·
       <button class="link" id="btnDemo">Solo quiero probar (demo)</button>
     </p>
     <p style="text-align:center;margin:10px 0 0;font-size:12px"><a href="privacidad.html" target="_blank" rel="noopener" style="color:var(--muted)">Privacidad</a></p>
@@ -630,6 +633,37 @@
       <button type="button" class="sec" id="btnSueldoCancelar">Cancelar</button>
       <button type="submit" class="pri">Guardar</button>
     </div>
+  </form>
+</dialog>
+
+<!-- El empleado pega el link de invitación (por ej., ya con la app instalada en el iPhone) -->
+<dialog id="dlgPegarInvitacion">
+  <form id="formPegarInvitacion" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2>Me invitaron a un equipo</h2>
+    <p class="ayuda">Pegá el link que te mandó la dueña (o el que copiaste al escanear el QR).</p>
+    <label>Link de invitación<input name="link" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://tiky-co.github.io/…"></label>
+    <button type="button" class="sec ancho" id="btnPegarLink" style="margin-bottom:12px">📋 Pegar</button>
+    <p class="error" id="pegarError" hidden></p>
+    <button type="submit" class="pri ancho">Seguir</button>
+    <button type="button" class="link cancelar" id="btnPegarCancelar">Volver</button>
+  </form>
+</dialog>
+
+<!-- iPhone: la app instalada no comparte memoria con Safari, así que conviene unirse desde la app -->
+<dialog id="dlgInstalarPrimero">
+  <form novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2 id="instalarTitulo">Antes de unirte</h2>
+    <p class="ayuda">En iPhone, Tiky funciona mejor como app. Hacelo así (es una sola vez):</p>
+    <ol class="pasos-instalar">
+      <li>Tocá <b>📋 Copiar mi invitación</b> (acá abajo).</li>
+      <li>Abajo en Safari tocá <b>Compartir</b> (el cuadrado con la flecha ↑) → <b>Agregar a inicio</b>.</li>
+      <li>Abrí <b>Tiky</b> desde el ícono nuevo.</li>
+      <li>Tocá <b>"Me invitaron a un equipo"</b> → <b>Pegar</b> → <b>Seguir</b>.</li>
+    </ol>
+    <button type="button" class="pri ancho" id="btnCopiarInvitacion">📋 Copiar mi invitación</button>
+    <button type="button" class="link cancelar" id="btnUnirseEnSafari">Prefiero usarla desde Safari</button>
   </form>
 </dialog>
 
@@ -1043,15 +1077,26 @@
     const base = location.origin + location.pathname;
     return `${base}?l=nube&n=${encodeURIComponent(negocioNube())}#k=${limpiarCodigoLlave(S.nube.codigo)}&nom=${encodeURIComponent(S.config.negocio || '')}`;
   }
-  function leerInvitacion() {
-    const n = new URLSearchParams(location.search).get('n');
-    const h = new URLSearchParams(location.hash.slice(1));
+  // Saca los datos de una invitación de un link (el de la barra de direcciones o uno pegado).
+  function invitacionDeLink(texto) {
+    let u;
+    try { u = new URL(String(texto || '').trim(), location.href); } catch (e) { return null; }
+    const n = u.searchParams.get('n');
+    const h = new URLSearchParams(u.hash.slice(1));
     const k = h.get('k');
     if (!n || !k || !/^[\w-]{6,128}$/.test(n) || !codigoLlaveValido(k)) return null;
-    // Se saca la llave de la barra de direcciones (y del historial) apenas se lee.
-    try { history.replaceState(null, '', location.pathname + '?l=nube'); } catch (e) {}
     return { negocio: n, codigo: lindoCodigoLlave(k), nombre: (h.get('nom') || '').slice(0, 100) };
   }
+  function leerInvitacion() {
+    const inv = invitacionDeLink(location.href);
+    // Se saca la llave de la barra de direcciones (y del historial) apenas se lee.
+    if (inv) try { history.replaceState(null, '', location.pathname + '?l=nube'); } catch (e) {}
+    return inv;
+  }
+  const linkDeInvitacion = inv => `${location.origin}${location.pathname}?l=nube&n=${encodeURIComponent(inv.negocio)}#k=${limpiarCodigoLlave(inv.codigo)}&nom=${encodeURIComponent(inv.nombre || '')}`;
+  // iPhone / iPad, y si la app está abierta desde el ícono de inicio (no desde Safari).
+  const esIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const enModoApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   async function unirseNube(inv, nombre) {
     const { U, F, auth, db } = await cargarFirebase();
     await usuarioNube();
@@ -1109,6 +1154,7 @@
       if (!soyDuena) {
         const m = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'miembros', yo)));
         S.nube.estado = m.exists() ? m.data().estado : 'baja';
+        if (S.nube.estado === 'archivado') S.nube.estado = 'baja'; // para el empleado, "borrado de la lista" es lo mismo que de baja
         if (S.nube.estado !== 'activo') {
           // Dado de baja: se borra lo que tenía guardado en su celu (lo que cargó queda para la dueña).
           if (S.nube.estado === 'baja') { S.nube.marcas = {}; S.outbox = []; }
@@ -1762,7 +1808,8 @@
     const n = S.outbox.length;
     if (n && !confirm(`Este local tiene ${n} cambio${n > 1 ? 's' : ''} sin subir. Quedan guardados en este celu y se suben cuando vuelvas a entrar. ¿Cambiar igual?`)) return;
     dejarDeEscuchar();
-    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null);
+    if (!PRUEBA) LS.del('ultimoLocal'); // (la página de prueba no toca lo que recuerda la app de verdad)
+    S.local = null; ponerLocalEnDireccion(null);
     mostrarConectar();
   });
 
@@ -1796,7 +1843,8 @@
     }
     dejarDeEscuchar();
     borrarDelAparato(S.local);
-    LS.del('ultimoLocal'); S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
+    if (!PRUEBA) LS.del('ultimoLocal');
+    S.local = null; S.licencia = null; S.regs = []; S.base = []; S.outbox = [];
     ponerLocalEnDireccion(null);
     mostrarConectar();
     toast('Sesión cerrada en este aparato');
@@ -1977,33 +2025,46 @@
     sincronizar().then(pintarMiembros); // trae lo último (por si alguien acaba de pedir unirse)
   }
   function pintarMiembros() {
-    const ms = (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado');
-    const orden = { pendiente: 0, activo: 1, baja: 2 };
-    ms.sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre));
+    // Los "borrados" (archivados) no se muestran, pero sus ventas siguen siendo parte del negocio.
+    // (Abajo hay un link para verlos, por si alguno vuelve a trabajar.)
+    const todos = (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado');
+    const archivados = todos.filter(m => m.estado === 'archivado');
+    const ms = todos.filter(m => m.estado !== 'archivado' || verArchivados);
+    const orden = { pendiente: 0, activo: 1, baja: 2, archivado: 3 };
+    ms.sort((a, b) => (orden[a.estado] ?? 9) - (orden[b.estado] ?? 9) || a.nombre.localeCompare(b.nombre));
     const fila = m => {
-      const txt = { pendiente: 'Quiere unirse', activo: 'En el equipo', baja: 'Dado de baja' }[m.estado] || m.estado;
+      const txt = { pendiente: 'Quiere unirse', activo: 'En el equipo', baja: 'Dado de baja', archivado: 'Borrado de la lista' }[m.estado] || m.estado;
+      if (m.estado === 'archivado') {
+        return `<div class="miembro archivado"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}</small></span>`
+          + `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button></div>`;
+      }
       const botones = m.estado === 'pendiente'
         ? `<button type="button" class="pri" data-m="${esc(m.uid)}" data-a="activo">Aceptar</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="rechazar">✕</button>`
         : m.estado === 'activo' ? `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="sueldo">💲</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="baja">Dar de baja</button>`
-        : `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button>`;
+        : `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="archivado" title="Sacar de la lista">🗑</button>`;
       const cobra = m.estado === 'activo' ? ' · ' + comoCobra(sueldoDe(m.uid)) : '';
       return `<div class="miembro ${esc(m.estado)}"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}${esc(cobra)}</small></span>${botones}</div>`;
     };
-    $('#miembrosLista').innerHTML = ms.length ? ms.map(fila).join('')
-      : '<p class="ayuda" style="margin:0 0 14px">Todavía no sumaste a nadie. Tocá "Sumar empleado" y que escaneen el QR con su celu.</p>';
+    $('#miembrosLista').innerHTML = (ms.length ? ms.map(fila).join('')
+      : '<p class="ayuda" style="margin:0 0 14px">Todavía no sumaste a nadie. Tocá "Sumar empleado" y que escaneen el QR con su celu.</p>')
+      + (archivados.length ? `<p style="text-align:center;margin:0 0 10px"><button type="button" class="link" data-ver-archivados>${verArchivados ? 'Ocultar los que borraste' : `Ver los que borraste (${archivados.length})`}</button></p>` : '');
   }
+  let verArchivados = false;
   $('#miembrosLista').addEventListener('click', async e => {
+    if (e.target.closest('[data-ver-archivados]')) { verArchivados = !verArchivados; pintarMiembros(); return; }
     const b = e.target.closest('[data-m]'); if (!b) return;
     const m = (S.nube.miembros || []).find(x => x.uid === b.dataset.m), a = b.dataset.a;
     if (!m) return;
     if (a === 'sueldo') { abrirSueldo(m); return; }
     if (a === 'baja' && !confirm(`¿Dar de baja a ${m.nombre}? Deja de poder cargar y de ver sus ventas. Lo que ya cargó queda guardado.`)) return;
     if (a === 'rechazar' && !confirm(`¿Rechazar a ${m.nombre}?`)) return;
+    if (a === 'archivado' && !confirm(`¿Sacar a ${m.nombre} de la lista?\n\nLo que vendió sigue en tus ventas, en el Excel y en el PDF.`)) return;
     if (!navigator.onLine) { toast('Para esto necesitás internet.', true); return; }
     b.disabled = true;
     try {
       await cambiarMiembro(m.uid, a);
-      toast(a === 'activo' ? `✓ ${m.nombre} ya está en tu equipo` : a === 'baja' ? `${m.nombre} quedó dado de baja` : 'Listo');
+      toast(a === 'activo' ? `✓ ${m.nombre} ya está en tu equipo` : a === 'baja' ? `${m.nombre} quedó dado de baja`
+        : a === 'archivado' ? `${m.nombre} salió de la lista` : 'Listo');
       await sincronizar(); pintarMiembros(); render();
     } catch (er) { b.disabled = false; const p = $('#miembrosError'); p.textContent = er.message; p.hidden = false; }
   });
@@ -2085,6 +2146,40 @@
     $('#dlgUnirse').showModal();
   }
   $('#btnUnirseCancelar').addEventListener('click', () => { $('#dlgUnirse').close(); if (!S.local) mostrarConectar(); });
+
+  // "Me invitaron a un equipo": pegar el link (sobre todo en la app ya instalada en el iPhone).
+  $('#btnTengoInvitacion').addEventListener('click', () => {
+    $('#formPegarInvitacion').reset(); $('#pegarError').hidden = true;
+    $('#dlgPegarInvitacion').showModal();
+  });
+  $('#btnPegarCancelar').addEventListener('click', () => $('#dlgPegarInvitacion').close());
+  $('#btnPegarLink').addEventListener('click', async () => {
+    try { $('#formPegarInvitacion').link.value = await navigator.clipboard.readText(); }
+    catch (e) { const p = $('#pegarError'); p.textContent = 'No pude pegar solo: mantené apretado el casillero y tocá "Pegar".'; p.hidden = false; }
+  });
+  $('#formPegarInvitacion').addEventListener('submit', e => {
+    e.preventDefault();
+    const inv = invitacionDeLink(e.target.link.value);
+    if (!inv) { const p = $('#pegarError'); p.textContent = 'Ese no es un link de invitación de Tiky. Pedile a la dueña que te lo mande de nuevo.'; p.hidden = false; return; }
+    $('#dlgPegarInvitacion').close();
+    mostrarUnirse(inv);
+  });
+
+  // iPhone desde Safari: primero instalar la app y unirse desde ahí (si no, la app instalada arranca vacía).
+  let invitacionPendiente = null;
+  function mostrarInstalarPrimero(inv) {
+    invitacionPendiente = inv;
+    // Que el ícono nuevo abra la pantalla de inicio (no la de entrar como dueña).
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    $('#instalarTitulo').textContent = inv.nombre ? `Unirte a ${inv.nombre}` : 'Antes de unirte';
+    $('#dlgInstalarPrimero').showModal();
+  }
+  $('#btnCopiarInvitacion').addEventListener('click', async () => {
+    const link = linkDeInvitacion(invitacionPendiente);
+    try { await navigator.clipboard.writeText(link); toast('Invitación copiada ✓ Ahora agregá Tiky a inicio'); }
+    catch (e) { prompt('Copiá tu invitación:', link); }
+  });
+  $('#btnUnirseEnSafari').addEventListener('click', () => { $('#dlgInstalarPrimero').close(); mostrarUnirse(invitacionPendiente); });
   $('#formUnirse').addEventListener('submit', async e => {
     e.preventDefault();
     const nombre = e.target.nombre.value.trim().slice(0, 40), err = $('#unirseError'), b = $('#btnUnirseOk');
@@ -2670,7 +2765,8 @@
   $('#btnActivarSalir').addEventListener('click', () => {
     $('#dlgActivar').close();
     if (S.licencia) return; // tenía una licencia trabada: se queda viendo sus datos
-    LS.del('ultimoLocal'); S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
+    if (!PRUEBA) LS.del('ultimoLocal');
+    S.local = null; ponerLocalEnDireccion(null); mostrarConectar();
   });
 
   // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
@@ -3079,13 +3175,16 @@
     entrar('nube'); // ya es de este negocio (la dueña probando su QR, o el empleado que lo vuelve a abrir)
     if (yaEnNube.uid === inv.negocio) toast('Ese link es para tus empleados: ellos lo abren en su celu.');
   } else if (inv) {
-    mostrarConectar(); mostrarUnirse(inv);
+    mostrarConectar();
+    if (esIOS() && !enModoApp()) mostrarInstalarPrimero(inv); else mostrarUnirse(inv);
   } else if (PRUEBA) {
-    // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
-    // Siempre la demo… salvo que se pida probar Tiky Equipo en la nube (prueba.html?l=nube).
-    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales) · <a href="?l=nube">Probar Tiky Equipo en la nube →</a>';
-    if (extraerLocal(location.search) === 'nube') entrar('nube');
-    else { ['#lnkCompartir', '#btnCambiar', '#btnSalir'].forEach(s => $(s).hidden = true); entrar('demo'); }
+    // Página de prueba: si ya entraste a un negocio en la nube, abre ese; si no, la pantalla de inicio.
+    // La demo, solo si la elegís (o con ?l=demo). Nunca toca el local que recuerda la app de verdad.
+    $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales)';
+    const pedido = extraerLocal(location.search);
+    if (pedido === 'demo') entrar('demo');
+    else if (pedido === 'nube' || LS.get('g:nube:nube', null)) entrar('nube');
+    else mostrarConectar();
   } else {
     const desdeLink = extraerLocal(location.search);
     const local = desdeLink || LS.get('ultimoLocal', null);
