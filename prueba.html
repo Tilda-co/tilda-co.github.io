@@ -2678,6 +2678,10 @@
     if (document.visibilityState === 'visible' && S.local) { render(); pintarEstado(); sincronizar(); verificarLicencia(); }
   });
   setInterval(() => { if (S.outbox.length && document.visibilityState === 'visible') sincronizar(); }, 30000);
+  // Equipo en la nube: el empleado que espera que lo acepten se fija solo cada 15 s.
+  setInterval(() => {
+    if (esNube() && S.nube && S.nube.estado === 'pendiente' && document.visibilityState === 'visible' && navigator.onLine) sincronizar();
+  }, 15000);
   // A las 00 "Hoy" arranca limpio aunque la app esté abierta en el mostrador (quedan solo los en espera).
   (function aLaMedianoche() {
     const h = new Date(), manana = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1, 0, 0, 5);
