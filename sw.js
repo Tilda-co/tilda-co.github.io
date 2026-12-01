@@ -20,11 +20,25 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   // Solo archivos de la propia app. Lo que va a la planilla (Google) pasa directo.
   const url = new URL(req.url);
+  // Firebase (para Tiky Equipo en la nube): se guarda la primera vez, así la app abre sin internet.
+  // Cada versión tiene su propia dirección, así que lo guardado nunca queda viejo.
+  if (req.method === 'GET' && url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    e.respondWith(caches.open(CACHE).then(async cache => {
+      const guardada = await cache.match(req);
+      if (guardada) return guardada;
+      const res = await fetch(req);
+      if (res.ok) cache.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   // La app preguntando "¿hay versión nueva?": va directo a internet, sin guardar nada.
   if (url.searchParams.has('buscar-version')) return;
   // Cualquier apertura de la app (con o sin ?l=…) usa la misma página guardada.
-  const clave = req.mode === 'navigate' ? new Request('./index.html') : req;
+  // Otras páginas (por ej. prueba.html) se guardan aparte, con su propio nombre.
+  const esLaApp = /\/(index\.html)?$/.test(url.pathname);
+  const clave = req.mode === 'navigate' && esLaApp ? new Request('./index.html') : req;
 
   e.respondWith(caches.open(CACHE).then(async cache => {
     const guardada = await cache.match(clave, { ignoreSearch: true });
