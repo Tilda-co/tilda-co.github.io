@@ -546,6 +546,24 @@
   </form>
 </dialog>
 
+<!-- La dueña: cómo cobra cada empleado (se guarda cifrado; solo ella lo ve) -->
+<dialog id="dlgSueldo">
+  <form id="formSueldo" novalidate>
+    <h2 id="sueldoTitulo">Cómo cobra</h2>
+    <p class="ayuda">Completá lo que corresponda y dejá vacío lo que no se usa. Ej: solo <b>40</b> de comisión · o <b>300000</b> fijo + <b>10</b>% · o <b>5000</b> por cada venta. Solo vos lo ves.</p>
+    <label>Sueldo fijo por mes ($)<input name="fijo" inputmode="decimal" placeholder="0"></label>
+    <div class="dos">
+      <label>Comisión (% de lo cobrado)<input name="comision" inputmode="decimal" placeholder="0"></label>
+      <label>Por cada venta ($)<input name="porVenta" inputmode="decimal" placeholder="0"></label>
+    </div>
+    <p class="error" id="sueldoError" hidden></p>
+    <div class="acciones">
+      <button type="button" class="sec" id="btnSueldoCancelar">Cancelar</button>
+      <button type="submit" class="pri">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- El empleado: abrió el link o escaneó el QR -->
 <dialog id="dlgUnirse">
   <form id="formUnirse" novalidate>
@@ -583,7 +601,7 @@
       <label class="chip"><input type="radio" name="periodoEquipo" value="pasado"><span id="lblEquipoPasado">Mes pasado</span></label>
     </div>
     <div id="equipoTabla"></div>
-    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian en la hoja <b>Equipo</b> de la planilla. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
+    <p class="ayuda">Esta pantalla la ves solo vos. Los sueldos, % y montos por venta se cambian <span id="dondeSueldos">en la hoja <b>Equipo</b> de la planilla</span>. Cuenta solo lo cobrado (lo que está en espera, todavía no).</p>
     <button type="button" class="sec ancho" id="btnEquipoCerrar">Cerrar</button>
   </form>
 </dialog>
@@ -1022,6 +1040,14 @@
           miembros.push({ uid: d.id, rol: v.rol, estado: v.estado, nombre });
         }
         S.nube.miembros = miembros;
+        // Sueldos y comisiones (cifrados, solo la dueña): si los cambió en este celu se suben; si no, se bajan.
+        const refSueldos = F.doc(db, 'negocios', n, 'privado', 'ajustes');
+        if (ops.some(op => op.t === 'sueldos')) {
+          await conTiempo(F.setDoc(refSueldos, { datos: await cifrar(k, { sueldos: S.nube.sueldos || {} }), actualizado: ahora(), borrado: false }));
+        } else {
+          const p = await conTiempo(F.getDoc(refSueldos));
+          if (p.exists() && p.data().datos) S.nube.sueldos = (await descifrar(k, p.data().datos)).sueldos || {};
+        }
       }
       const nombreDuena = String(config.dueno || '').trim() || 'Dueño/a';
       const nombreDe = uid => uid === n ? nombreDuena : ((miembros.find(m => m.uid === uid) || {}).nombre || 'Sin nombre');
@@ -1070,9 +1096,7 @@
       S.nube.marcas = marcas;
       // Los nombres al día (por si alguien cambió su nombre o la dueña puso el suyo en Ajustes).
       if (soyDuena) for (const r of mapa.values()) { r._m = r._m || n; r.atendio = nombreDe(r._m); }
-      const equipo = soyDuena
-        ? miembros.filter(m => m.rol === 'empleado' && m.estado === 'activo').map(m => ({ nombre: m.nombre, fijo: 0, comision: 0, porVenta: 0 }))
-        : [];
+      const equipo = soyDuena ? equipoNube() : [];
       return {
         config: Object.assign({}, config, { rol: soyDuena ? 'dueno' : 'empleado', yo: soyDuena ? nombreDuena : S.nube.nombre, equipo }),
         registros: [...mapa.values()], errores,
@@ -1135,6 +1159,7 @@
     // Cosas que pasan poco (alguien pide unirse, lo aceptan o lo dan de baja, cambian los ajustes):
     // ahí se hace una sincronización completa.
     if (soyDuena) escuchas.push(F.onSnapshot(F.collection(db, 'negocios', n, 'miembros'), alCambiar(() => sincronizar()), sinError));
+    if (soyDuena) escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'privado', 'ajustes'), alCambiar(() => sincronizar()), sinError));
     else escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'miembros', yo), alCambiar(() => sincronizar()), sinError));
     if (activo) escuchas.push(F.onSnapshot(F.doc(db, 'negocios', n, 'config', 'general'), alCambiar(() => sincronizar()), sinError));
   }
@@ -1829,9 +1854,10 @@
       const txt = { pendiente: 'Quiere unirse', activo: 'En el equipo', baja: 'Dado de baja' }[m.estado] || m.estado;
       const botones = m.estado === 'pendiente'
         ? `<button type="button" class="pri" data-m="${esc(m.uid)}" data-a="activo">Aceptar</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="rechazar">✕</button>`
-        : m.estado === 'activo' ? `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="baja">Dar de baja</button>`
+        : m.estado === 'activo' ? `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="sueldo">💲</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="baja">Dar de baja</button>`
         : `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button>`;
-      return `<div class="miembro ${esc(m.estado)}"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}</small></span>${botones}</div>`;
+      const cobra = m.estado === 'activo' ? ' · ' + comoCobra(sueldoDe(m.uid)) : '';
+      return `<div class="miembro ${esc(m.estado)}"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}${esc(cobra)}</small></span>${botones}</div>`;
     };
     $('#miembrosLista').innerHTML = ms.length ? ms.map(fila).join('')
       : '<p class="ayuda" style="margin:0 0 14px">Todavía no sumaste a nadie. Tocá "Sumar empleado" y que escaneen el QR con su celu.</p>';
@@ -1840,6 +1866,7 @@
     const b = e.target.closest('[data-m]'); if (!b) return;
     const m = (S.nube.miembros || []).find(x => x.uid === b.dataset.m), a = b.dataset.a;
     if (!m) return;
+    if (a === 'sueldo') { abrirSueldo(m); return; }
     if (a === 'baja' && !confirm(`¿Dar de baja a ${m.nombre}? Deja de poder cargar y de ver sus ventas. Lo que ya cargó queda guardado.`)) return;
     if (a === 'rechazar' && !confirm(`¿Rechazar a ${m.nombre}?`)) return;
     if (!navigator.onLine) { toast('Para esto necesitás internet.', true); return; }
@@ -1851,6 +1878,39 @@
     } catch (er) { b.disabled = false; const p = $('#miembrosError'); p.textContent = er.message; p.hidden = false; }
   });
   $('#btnMiEquipo').addEventListener('click', abrirMiembros);
+
+  // Cómo cobra cada uno: { fijo, comision, porVenta }. Se guarda cifrado (solo la dueña lo puede leer).
+  const sueldoDe = uid => Object.assign({ fijo: 0, comision: 0, porVenta: 0 }, (S.nube && S.nube.sueldos || {})[uid]);
+  // El equipo que usan el panel de sueldos, el Excel y el PDF.
+  function equipoNube() {
+    return (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado' && m.estado === 'activo')
+      .map(m => Object.assign({ nombre: m.nombre }, sueldoDe(m.uid)));
+  }
+  let sueldoDeQuien = null;
+  function abrirSueldo(m) {
+    sueldoDeQuien = m.uid;
+    const s = sueldoDe(m.uid), F = $('#formSueldo'), v = n => n ? String(n).replace('.', ',') : '';
+    $('#sueldoTitulo').textContent = `Cómo cobra ${m.nombre}`;
+    F.fijo.value = v(s.fijo); F.comision.value = v(s.comision); F.porVenta.value = v(s.porVenta);
+    $('#sueldoError').hidden = true;
+    $('#dlgSueldo').showModal();
+  }
+  $('#btnSueldoCancelar').addEventListener('click', () => $('#dlgSueldo').close());
+  $('#formSueldo').addEventListener('submit', e => {
+    e.preventDefault();
+    const F = e.target, num = x => { const t = String(x).trim(); return t ? parseMonto(t) : 0; };
+    const s = { fijo: num(F.fijo.value), comision: num(F.comision.value), porVenta: num(F.porVenta.value) };
+    if ([s.fijo, s.comision, s.porVenta].some(x => isNaN(x) || x < 0)) {
+      const p = $('#sueldoError'); p.textContent = 'Revisá los números (ej: 300000 · 12,5 · 5000).'; p.hidden = false; return;
+    }
+    if (s.comision > 100) { const p = $('#sueldoError'); p.textContent = 'La comisión no puede pasar de 100%.'; p.hidden = false; return; }
+    S.nube.sueldos = Object.assign({}, S.nube.sueldos, { [sueldoDeQuien]: s });
+    S.config = Object.assign({}, S.config, { equipo: equipoNube() });
+    $('#dlgSueldo').close();
+    cambio({ t: 'sueldos' }); // se sube cifrado (y si no hay internet, cuando vuelva)
+    pintarMiembros();
+    toast('Guardado ✓ Lo ves en "Equipo y sueldos"');
+  });
   $('#btnMiembrosCerrar').addEventListener('click', () => $('#dlgMiembros').close());
 
   // QR: la librería (qrcode-generator) se baja recién al usarla y se verifica con su "huella" (integrity):
@@ -1963,6 +2023,7 @@
   }
 
   function pintarEquipo() {
+    $('#dondeSueldos').innerHTML = esNube() ? 'en <b>👥 Mi equipo</b>, tocando 💲 al lado de cada uno' : 'en la hoja <b>Equipo</b> de la planilla';
     const p = periodo($('#dlgEquipo input[name=periodoEquipo]:checked').value);
     const res = resumenEquipo(S.regs.filter(p.filtro), true);
     const ventas = n => n === 1 ? '1 venta cobrada' : n + ' ventas cobradas';
