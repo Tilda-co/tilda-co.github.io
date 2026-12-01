@@ -96,6 +96,16 @@
   .codigo-grande { margin: 4px 0 14px; padding: 14px 10px; border-radius: 12px; background: var(--bg); border: 2px dashed var(--accent);
     font: 700 19px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; word-break: break-all; }
   #dlgCodigo .celu.dos-botones { margin: 0 0 14px; }
+  .qr { display: grid; place-items: center; margin: 0 auto 12px; padding: 12px; width: 236px; height: 236px; background: #fff; border-radius: 16px; }
+  .qr img, .qr svg { width: 212px; height: 212px; image-rendering: pixelated; }
+  .miembro { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .miembro .quien-es { flex: 1; min-width: 0; }
+  .miembro .quien-es b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .miembro .quien-es small { color: var(--muted); }
+  .miembro.pendiente { border-color: var(--accent); }
+  .miembro button { flex: none; padding: 8px 10px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 700; }
+  .aviso .acciones-aviso { display: flex; gap: 8px; margin-top: 10px; }
+  .aviso .acciones-aviso button { flex: 1; padding: 10px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 700; }
   #dlgBloqueo::backdrop, #dlgBloqueo[open]::backdrop { background: var(--bg); animation: none; } /* tapa todo: no se ve nada detrás */
   .titulo-viejos { margin: 22px 0 2px; font-size: 15px; color: var(--wait); }
   .sub-viejos { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
@@ -363,10 +373,12 @@
 
   <div class="aviso nueva" id="avisoVersion" role="status" hidden></div>
   <div class="aviso" id="avisoLicencia" hidden></div>
+  <div class="aviso" id="avisoNube" hidden></div>
 
   <main class="wrap" id="lista"></main>
 
   <footer class="pie wrap">
+    <button class="sec excel" id="btnMiEquipo" hidden>👥 Mi equipo (sumar empleados)</button>
     <button class="sec excel" id="btnEquipo" hidden>👥 Equipo y sueldos</button>
     <button class="sec excel" id="btnExcel">⬇ Descargar Excel o PDF</button>
     <div class="celu" id="accionesCelu" hidden>
@@ -456,6 +468,7 @@
     <p class="ayuda">Se guardan solo en este celu.</p>
     <label>Nombre del negocio<input name="negocio" autocomplete="off"></label>
     <p class="ayuda" id="notaNegocio" hidden>El nombre viene con tu código de activación.</p>
+    <label id="filaTuNombre" hidden>Tu nombre (aparece en "¿Quién atendió?")<input name="tuNombre" autocomplete="given-name" autocapitalize="words" placeholder="Ej: Caro"></label>
     <label>Medios de pago (separados por coma)<input name="medios" autocomplete="off"></label>
     <div class="dos">
       <label>Cómo llamás a tus clientes<input name="persona" placeholder="Clienta" autocomplete="off"></label>
@@ -513,6 +526,36 @@
     </div>
     <p class="error" id="codigoError" hidden></p>
     <button type="submit" class="pri ancho" id="btnCodigoOk">Listo</button>
+  </form>
+</dialog>
+
+<!-- La dueña: ver, aceptar y dar de baja a su equipo; invitar con un QR -->
+<dialog id="dlgMiembros">
+  <form novalidate>
+    <h2>👥 Mi equipo</h2>
+    <div id="miembrosLista"></div>
+    <button type="button" class="pri ancho" id="btnSumarEmpleado">＋ Sumar empleado</button>
+    <div id="invitacion" hidden>
+      <p class="ayuda" style="margin:12px 0 10px">Que lo escanee con la <b>cámara de su celu</b>. Pone su nombre y después lo aceptás acá.</p>
+      <div class="qr" id="qr"></div>
+      <button type="button" class="sec ancho" id="btnMandarInvitacion">💬 Mandarle el link por WhatsApp</button>
+      <p class="ayuda" style="margin:10px 0 0;font-size:12px">El link lleva la llave de tu negocio: mandalo solo a tu empleado. Igual nadie entra sin que vos lo aceptes.</p>
+    </div>
+    <p class="error" id="miembrosError" hidden></p>
+    <button type="button" class="link cancelar" id="btnMiembrosCerrar">Cerrar</button>
+  </form>
+</dialog>
+
+<!-- El empleado: abrió el link o escaneó el QR -->
+<dialog id="dlgUnirse">
+  <form id="formUnirse" novalidate>
+    <p class="marca">✓ Tiky</p>
+    <h2 id="unirseTitulo">Unirme al equipo</h2>
+    <p class="ayuda">Poné tu nombre. La dueña te va a aceptar y desde ahí cargás tus ventas en este celu. Vas a ver solo las tuyas.</p>
+    <label>Tu nombre<input name="nombre" autocomplete="given-name" autocapitalize="words" placeholder="Ej: Pedro"></label>
+    <p class="error" id="unirseError" hidden></p>
+    <button type="submit" class="pri ancho" id="btnUnirseOk">Unirme</button>
+    <button type="button" class="link cancelar" id="btnUnirseCancelar">Ahora no</button>
   </form>
 </dialog>
 
@@ -858,7 +901,9 @@
       await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'miembros', n), { rol: 'dueno', estado: 'activo', nombre: await cifrar(k, 'Dueño/a'), creado: ahora }));
       await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, config), actualizado: ahora, borrado: false }));
     } catch (e) { throw errorNube(e); }
-    return { nube: { uid: n, mail, codigo, marcas: {} }, config };
+    // Mail de "Confirmá tu correo" (así sabemos que el mail es real y sirve para recuperar la contraseña).
+    try { await conTiempo(U.sendEmailVerification(cred.user), 10000); } catch (e) {}
+    return { nube: { uid: n, mail, codigo, marcas: {}, verificado: false }, config };
   }
   async function entrarNube(mail, clave) {
     const { U, F, auth, db } = await cargarFirebase();
@@ -873,7 +918,52 @@
   }
   async function verificadorNube() {
     const { F, db } = await cargarFirebase();
-    try { return (await conTiempo(F.getDoc(F.doc(db, 'negocios', S.nube.uid)))).data().verificador; } catch (e) { throw errorNube(e); }
+    try { return (await conTiempo(F.getDoc(F.doc(db, 'negocios', negocioNube())))).data().verificador; } catch (e) { throw errorNube(e); }
+  }
+  // El negocio: para la dueña es su propia cuenta; para un empleado, el del link con el que se unió.
+  const negocioNube = () => S.nube && (S.nube.negocio || S.nube.uid);
+  const soyDuenaNube = () => esNube() && !!S.nube && negocioNube() === S.nube.uid;
+
+  /* ---------- Equipo: invitar y unirse ----------
+     El link de invitación lleva el negocio (?n=…) y, después del #, la llave y el nombre del negocio.
+     Lo que va después del # nunca viaja a ningún servidor: queda solo entre los dos celus. */
+  function linkInvitacion() {
+    const base = location.origin + location.pathname;
+    return `${base}?l=nube&n=${encodeURIComponent(negocioNube())}#k=${limpiarCodigoLlave(S.nube.codigo)}&nom=${encodeURIComponent(S.config.negocio || '')}`;
+  }
+  function leerInvitacion() {
+    const n = new URLSearchParams(location.search).get('n');
+    const h = new URLSearchParams(location.hash.slice(1));
+    const k = h.get('k');
+    if (!n || !k || !/^[\w-]{6,128}$/.test(n) || !codigoLlaveValido(k)) return null;
+    // Se saca la llave de la barra de direcciones (y del historial) apenas se lee.
+    try { history.replaceState(null, '', location.pathname + '?l=nube'); } catch (e) {}
+    return { negocio: n, codigo: lindoCodigoLlave(k), nombre: (h.get('nom') || '').slice(0, 100) };
+  }
+  async function unirseNube(inv, nombre) {
+    const { U, F, auth, db } = await cargarFirebase();
+    await usuarioNube();
+    let u = auth.currentUser;
+    if (u && u.uid === inv.negocio) throw new Error('Este celu es el de la dueña de este negocio: no hace falta unirse.');
+    if (u && !u.isAnonymous) await U.signOut(auth); // tenía abierta la cuenta de otro negocio
+    if (!auth.currentUser) {
+      try { u = (await conTiempo(U.signInAnonymously(auth))).user; } catch (e) { throw new Error(msgCuenta(e)); }
+    } else u = auth.currentUser;
+    const k = await llaveDesdeCodigo(inv.codigo);
+    const ref = F.doc(db, 'negocios', inv.negocio, 'miembros', u.uid);
+    let estado = 'pendiente';
+    try {
+      const ya = await conTiempo(F.getDoc(ref));
+      if (ya.exists()) estado = ya.data().estado; // ya había pedido unirse desde este celu
+      else await conTiempo(F.setDoc(ref, { rol: 'empleado', estado: 'pendiente', nombre: await cifrar(k, nombre), creado: F.serverTimestamp() }));
+    } catch (e) { throw errorNube(e); }
+    return { uid: u.uid, negocio: inv.negocio, codigo: inv.codigo, rol: 'empleado', estado, nombre, marcas: {} };
+  }
+  // La dueña acepta, da de baja o rechaza.
+  async function cambiarMiembro(uid, estado) {
+    const { F, db } = await cargarFirebase();
+    const ref = F.doc(db, 'negocios', negocioNube(), 'miembros', uid);
+    try { await conTiempo(estado === 'rechazar' ? F.deleteDoc(ref) : F.updateDoc(ref, { estado })); } catch (e) { throw errorNube(e); }
   }
   async function usuarioNube() {
     const { auth } = await cargarFirebase();
@@ -892,43 +982,101 @@
     const { F, db } = await cargarFirebase();
     const u = await usuarioNube();
     if (!u || u.uid !== S.nube.uid) throw Object.assign(new Error('Tenés que volver a entrar'), { sesion: true });
-    const k = await llaveActual(), n = S.nube.uid, yo = u.uid;
-    const ventas = (...id) => ['negocios', n, 'miembros', yo, 'ventas', ...id];
+    const k = await llaveActual(), n = negocioNube(), yo = u.uid, soyDuena = yo === n;
+    const ventas = (m, ...id) => ['negocios', n, 'miembros', m, 'ventas', ...id];
     const ahora = () => F.serverTimestamp();
     const errores = [];
     try {
-      // 1) Subir. De cada registro tocado se sube cómo quedó: reenviar no duplica nada.
-      const tocados = new Set();
-      ops.forEach(op => { if (op.t === 'guardar') tocados.add(op.r.id); else if (op.id) tocados.add(op.id); });
-      for (const id of tocados) {
-        const r = S.regs.find(x => x.id === id);
-        await conTiempo(F.setDoc(F.doc(db, ...ventas(id)), r
-          ? { datos: await cifrar(k, paraSubir(r)), actualizado: ahora(), borrado: false }
-          : { datos: null, actualizado: ahora(), borrado: true })); // borrado: queda la marca, así los otros celus se enteran
-      }
-      if (ops.some(op => op.t === 'config')) {
-        const c = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona };
-        await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, c), actualizado: ahora(), borrado: false }));
+      // 0) Empleado: ¿ya lo aceptaron? (mientras tanto no sube ni baja nada)
+      if (!soyDuena) {
+        const m = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'miembros', yo)));
+        S.nube.estado = m.exists() ? m.data().estado : 'baja';
+        if (S.nube.estado !== 'activo') {
+          // Dado de baja: se borra lo que tenía guardado en su celu (lo que cargó queda para la dueña).
+          if (S.nube.estado === 'baja') { S.nube.marcas = {}; S.outbox = []; }
+          return { config: Object.assign({}, S.config, { rol: 'empleado', yo: S.nube.nombre, equipo: [] }),
+            registros: S.nube.estado === 'baja' ? [] : S.base, errores };
+        }
+      } else if (!S.nube.verificado && u.reload) {
+        // La dueña: ¿ya confirmó su mail?
+        try { await conTiempo(u.reload(), 8000); } catch (e) {}
+        S.nube.verificado = !!(fb.auth.currentUser || u).emailVerified;
       }
 
-      // 2) Bajar solo lo que cambió desde la última vez.
-      const mapa = new Map(S.base.map(r => [r.id, r]));
-      const marcas = Object.assign({}, S.nube.marcas);
-      const q = F.query(F.collection(db, ...ventas()), F.where('actualizado', '>=', F.Timestamp.fromMillis(marcas[yo] || 0)), F.orderBy('actualizado'));
-      const snap = await conTiempo(F.getDocs(q));
-      for (const d of snap.docs) {
-        const v = d.data();
-        if (v.actualizado) marcas[yo] = Math.max(marcas[yo] || 0, v.actualizado.toMillis());
-        if (v.borrado || !v.datos) { mapa.delete(d.id); continue; }
-        try { mapa.set(d.id, Object.assign(await descifrar(k, v.datos), { id: d.id })); }
-        catch (e) { errores.push('Hay un registro que no se pudo abrir (¿otro código de recuperación?)'); }
-      }
-      // 3) Ajustes del negocio.
+      // 1) Ajustes del negocio y (la dueña) quiénes son del equipo.
       let config = S.config;
       const c = await conTiempo(F.getDoc(F.doc(db, 'negocios', n, 'config', 'general')));
       if (c.exists() && c.data().datos) config = Object.assign({}, CONFIG_DEF, await descifrar(k, c.data().datos));
+      if (soyDuena && ops.some(op => op.t === 'config')) { // la dueña cambió los ajustes: se suben (cifrados)
+        const nueva = { negocio: S.config.negocio, medios: S.config.medios, moneda: S.config.moneda, persona: S.config.persona, dueno: S.config.dueno || '' };
+        await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, nueva), actualizado: ahora(), borrado: false }));
+        config = Object.assign({}, CONFIG_DEF, nueva);
+      }
+      let miembros = [{ uid: yo, rol: soyDuena ? 'dueno' : 'empleado', estado: 'activo', nombre: S.nube.nombre || '' }];
+      if (soyDuena) {
+        miembros = [];
+        for (const d of (await conTiempo(F.getDocs(F.collection(db, 'negocios', n, 'miembros')))).docs) {
+          const v = d.data();
+          let nombre = '';
+          try { nombre = String(await descifrar(k, v.nombre)).slice(0, 60); } catch (e) { nombre = '(nombre ilegible)'; }
+          miembros.push({ uid: d.id, rol: v.rol, estado: v.estado, nombre });
+        }
+        S.nube.miembros = miembros;
+      }
+      const nombreDuena = String(config.dueno || '').trim() || 'Dueño/a';
+      const nombreDe = uid => uid === n ? nombreDuena : ((miembros.find(m => m.uid === uid) || {}).nombre || 'Sin nombre');
+      // ¿En la carpeta de quién va cada venta? El empleado, siempre en la suya. La dueña, en la de quien atendió.
+      const carpetaDe = r => {
+        if (!soyDuena) return yo;
+        const a = claveNombre(r.atendio);
+        if (!a || a === claveNombre(nombreDuena)) return n;
+        const m = miembros.find(x => x.rol === 'empleado' && x.estado !== 'pendiente' && claveNombre(x.nombre) === a);
+        return m ? m.uid : (r._m || n);
+      };
+
+      // 2) Subir. De cada registro tocado se sube cómo quedó: reenviar no duplica nada.
+      const tocados = new Set();
+      ops.forEach(op => { if (op.t === 'guardar') tocados.add(op.r.id); else if (op.id) tocados.add(op.id); });
+      for (const id of tocados) {
+        const r = S.regs.find(x => x.id === id), antes = S.base.find(x => x.id === id);
+        const dondeEstaba = antes ? (antes._m || n) : null;
+        const destino = r ? carpetaDe(r) : (dondeEstaba || yo);
+        await conTiempo(F.setDoc(F.doc(db, ...ventas(destino, id)), r
+          ? { datos: await cifrar(k, paraSubir(r)), actualizado: ahora(), borrado: false }
+          : { datos: null, actualizado: ahora(), borrado: true })); // borrado: queda la marca, así los otros celus se enteran
+        // Si la dueña le cambió "quién atendió", se saca de la carpeta anterior.
+        if (r && dondeEstaba && dondeEstaba !== destino) {
+          await conTiempo(F.setDoc(F.doc(db, ...ventas(dondeEstaba, id)), { datos: null, actualizado: ahora(), borrado: true }));
+        }
+      }
+
+      // 3) Bajar solo lo que cambió desde la última vez (la dueña: de todo el equipo; el empleado: lo suyo).
+      const mapa = new Map(S.base.map(r => [r.id, r]));
+      const marcas = Object.assign({}, S.nube.marcas);
+      for (const m of miembros.filter(x => x.estado !== 'pendiente')) {
+        const q = F.query(F.collection(db, ...ventas(m.uid)), F.where('actualizado', '>=', F.Timestamp.fromMillis(marcas[m.uid] || 0)), F.orderBy('actualizado'));
+        for (const d of (await conTiempo(F.getDocs(q))).docs) {
+          const v = d.data();
+          if (v.actualizado) marcas[m.uid] = Math.max(marcas[m.uid] || 0, v.actualizado.toMillis());
+          if (v.borrado || !v.datos) {
+            const e = mapa.get(d.id);
+            if (e && (e._m || n) === m.uid) mapa.delete(d.id); // (si se pasó a otra persona, no se borra la nueva)
+            continue;
+          }
+          try { mapa.set(d.id, Object.assign(await descifrar(k, v.datos), { id: d.id, _m: m.uid, atendio: nombreDe(m.uid) })); }
+          catch (e) { errores.push('Hay un registro que no se pudo abrir (¿otro código de recuperación?)'); }
+        }
+      }
       S.nube.marcas = marcas;
-      return { config, registros: [...mapa.values()], errores };
+      // Los nombres al día (por si alguien cambió su nombre o la dueña puso el suyo en Ajustes).
+      if (soyDuena) for (const r of mapa.values()) { r._m = r._m || n; r.atendio = nombreDe(r._m); }
+      const equipo = soyDuena
+        ? miembros.filter(m => m.rol === 'empleado' && m.estado === 'activo').map(m => ({ nombre: m.nombre, fijo: 0, comision: 0, porVenta: 0 }))
+        : [];
+      return {
+        config: Object.assign({}, config, { rol: soyDuena ? 'dueno' : 'empleado', yo: soyDuena ? nombreDuena : S.nube.nombre, equipo }),
+        registros: [...mapa.values()], errores,
+      };
     } catch (e) { throw errorNube(e); }
   }
 
@@ -1118,7 +1266,7 @@
     const negocio = S.config.negocio || (soloCelu() ? 'Mi negocio' : 'Conectando…');
     $('#negocio').textContent = negocio;
     $('#accionesCelu').hidden = !soloCelu();
-    $('#accionesNube').hidden = !esNube();
+    $('#accionesNube').hidden = !soyDuenaNube(); // ajustes y código: solo la dueña
     $('#lnkCompartir').hidden = soloCelu() || esNube() || PRUEBA;
     $('#btnActualizar').hidden = soloCelu();
     $('#btnCambiar').textContent = soloCelu() ? 'Cambiar de modo' : 'Cambiar de local';
@@ -1126,11 +1274,13 @@
     const quien = esEmpleado() ? `👤 ${S.config.yo} · ves solo tus ventas` : hayEquipo() ? `👤 ${duenoNombre()} · ves todo el local` : '';
     $('#quien').textContent = quien; $('#quien').hidden = !quien;
     $('#btnEquipo').hidden = !hayEquipo();
+    $('#btnMiEquipo').hidden = !soyDuenaNube();
     $('#btnExcel').hidden = esEmpleado();
+    pintarAvisoNube();
     // Licencia (solo Tiky Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
-    $('#avisoLicencia').hidden = puede;
+    $('#avisoLicencia').hidden = puede || esNube();
     if (!puede) {
       // Siempre hay salida: poner un código nuevo (por ej., si la clienta vuelve después de dejar el servicio).
       $('#avisoLicencia').innerHTML = esc(msgLicencia())
@@ -1418,6 +1568,10 @@
       if (n && !confirm('Última confirmación: ¿ya guardaste una copia de seguridad?\n\nSi tocás "Aceptar", se borra todo.')) return;
     } else if (S.local === 'demo') {
       if (!confirm('¿Salir del demo y borrar los datos de prueba?')) return;
+    } else if (esNube() && !soyDuenaNube()) {
+      if (!confirm('Vas a salir del equipo en este celu. Lo que cargaste queda guardado para la dueña.\n\n'
+        + 'Para volver a entrar, la dueña te tiene que invitar de nuevo.' + (pend ? `\n\n⚠ Hay ${pend} cambio${pend === 1 ? '' : 's'} sin subir que se van a perder.` : '') + '\n\n¿Seguir?')) return;
+      if (fb) fb.U.signOut(fb.auth).catch(() => {});
     } else if (esNube()) {
       if (!confirm('Vas a cerrar sesión en este celu. Tus datos siguen guardados (cifrados) en Tiky.\n\n'
         + 'Para volver a entrar vas a necesitar:\n• tu mail y tu contraseña\n• tu CÓDIGO DE RECUPERACIÓN (🔑)\n\n'
@@ -1559,6 +1713,139 @@
   });
   $('#btnVerCodigo').addEventListener('click', () => { if (S.nube && S.nube.codigo) mostrarCodigoLlave(S.nube.codigo, false); });
   $('#btnAjustesNube').addEventListener('click', () => abrirAjustes());
+
+  /* ---------- Equipo en la nube: carteles, lista del equipo, QR y unirse ---------- */
+  function pintarAvisoNube() {
+    const el = $('#avisoNube');
+    let html = '';
+    if (esNube() && S.nube) {
+      const negocio = esc(S.config.negocio || 'el negocio');
+      if (S.nube.negocio && S.nube.estado === 'pendiente') {
+        html = `⏳ Le pediste a la dueña unirte a <b>${negocio}</b>. Cuando te acepte, vas a poder cargar tus ventas (se actualiza sola).`;
+      } else if (S.nube.negocio && S.nube.estado === 'baja') {
+        html = `Ya no formás parte de <b>${negocio}</b>, así que no podés cargar ventas. Si es un error, hablá con la dueña.`;
+      } else if (soyDuenaNube()) {
+        const pend = (S.nube.miembros || []).filter(m => m.estado === 'pendiente');
+        if (pend.length) {
+          html = `👋 <b>${esc(pend.map(m => m.nombre).join(', '))}</b> ${pend.length > 1 ? 'quieren' : 'quiere'} unirse a tu equipo.`
+            + '<div class="acciones-aviso"><button type="button" class="pri" data-act="ver-equipo">Ver y aceptar</button></div>';
+        } else if (S.nube.verificado === false && S.nube.mail) {
+          html = `📧 <b>Confirmá tu mail:</b> te mandamos un link a ${esc(S.nube.mail)} (fijate también en "spam"). Sirve para poder recuperar tu contraseña.`
+            + '<div class="acciones-aviso"><button type="button" class="sec" data-act="reenviar-mail">Reenviar el mail</button></div>';
+        }
+      }
+    }
+    el.innerHTML = html; el.hidden = !html;
+  }
+  $('#avisoNube').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'ver-equipo') abrirMiembros();
+    if (b.dataset.act === 'reenviar-mail') {
+      try {
+        const { U, auth } = await cargarFirebase();
+        await conTiempo(U.sendEmailVerification(auth.currentUser));
+        toast('Te lo mandamos de nuevo. Fijate también en "spam".');
+      } catch (er) { toast(msgCuenta(er), true); }
+    }
+  });
+
+  // La lista del equipo (la dueña).
+  function abrirMiembros() {
+    $('#invitacion').hidden = true; $('#btnSumarEmpleado').hidden = false; $('#miembrosError').hidden = true;
+    pintarMiembros();
+    $('#dlgMiembros').showModal();
+    sincronizar().then(pintarMiembros); // trae lo último (por si alguien acaba de pedir unirse)
+  }
+  function pintarMiembros() {
+    const ms = (S.nube && S.nube.miembros || []).filter(m => m.rol === 'empleado');
+    const orden = { pendiente: 0, activo: 1, baja: 2 };
+    ms.sort((a, b) => orden[a.estado] - orden[b.estado] || a.nombre.localeCompare(b.nombre));
+    const fila = m => {
+      const txt = { pendiente: 'Quiere unirse', activo: 'En el equipo', baja: 'Dado de baja' }[m.estado] || m.estado;
+      const botones = m.estado === 'pendiente'
+        ? `<button type="button" class="pri" data-m="${esc(m.uid)}" data-a="activo">Aceptar</button><button type="button" class="sec" data-m="${esc(m.uid)}" data-a="rechazar">✕</button>`
+        : m.estado === 'activo' ? `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="baja">Dar de baja</button>`
+        : `<button type="button" class="sec" data-m="${esc(m.uid)}" data-a="activo">Volver a sumar</button>`;
+      return `<div class="miembro ${esc(m.estado)}"><span class="quien-es"><b>${esc(m.nombre)}</b><small>${txt}</small></span>${botones}</div>`;
+    };
+    $('#miembrosLista').innerHTML = ms.length ? ms.map(fila).join('')
+      : '<p class="ayuda" style="margin:0 0 14px">Todavía no sumaste a nadie. Tocá "Sumar empleado" y que escaneen el QR con su celu.</p>';
+  }
+  $('#miembrosLista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    const m = (S.nube.miembros || []).find(x => x.uid === b.dataset.m), a = b.dataset.a;
+    if (!m) return;
+    if (a === 'baja' && !confirm(`¿Dar de baja a ${m.nombre}? Deja de poder cargar y de ver sus ventas. Lo que ya cargó queda guardado.`)) return;
+    if (a === 'rechazar' && !confirm(`¿Rechazar a ${m.nombre}?`)) return;
+    if (!navigator.onLine) { toast('Para esto necesitás internet.', true); return; }
+    b.disabled = true;
+    try {
+      await cambiarMiembro(m.uid, a);
+      toast(a === 'activo' ? `✓ ${m.nombre} ya está en tu equipo` : a === 'baja' ? `${m.nombre} quedó dado de baja` : 'Listo');
+      await sincronizar(); pintarMiembros(); render();
+    } catch (er) { b.disabled = false; const p = $('#miembrosError'); p.textContent = er.message; p.hidden = false; }
+  });
+  $('#btnMiEquipo').addEventListener('click', abrirMiembros);
+  $('#btnMiembrosCerrar').addEventListener('click', () => $('#dlgMiembros').close());
+
+  // QR: la librería (qrcode-generator) se baja recién al usarla y se verifica con su "huella" (integrity):
+  // si alguien la modificara en internet, el navegador no la ejecuta.
+  let cargaQr = null;
+  function cargarQr() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    if (!cargaQr) cargaQr = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+      s.integrity = 'sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1';
+      s.crossOrigin = 'anonymous';
+      s.onload = () => ok(window.qrcode);
+      s.onerror = () => { cargaQr = null; no(new Error('No se pudo armar el QR (¿hay internet?). Mandale el link por WhatsApp.')); };
+      document.head.appendChild(s);
+    });
+    return cargaQr;
+  }
+  $('#btnSumarEmpleado').addEventListener('click', async () => {
+    $('#btnSumarEmpleado').hidden = true; $('#invitacion').hidden = false;
+    $('#qr').innerHTML = '<p class="ayuda" style="margin:0">Armando el QR…</p>';
+    try {
+      const qrcode = await cargarQr();
+      const q = qrcode(0, 'M'); q.addData(linkInvitacion()); q.make();
+      $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch (er) { $('#qr').innerHTML = `<p class="ayuda" style="margin:0;color:#7a1e1e">${esc(er.message)}</p>`; }
+  });
+  $('#btnMandarInvitacion').addEventListener('click', async () => {
+    const texto = `Sumate al equipo de ${S.config.negocio || 'mi negocio'} en Tiky: abrí este link en tu celu y poné tu nombre. (Es solo para vos, no lo reenvíes.)`;
+    const url = linkInvitacion();
+    if (navigator.share) { try { await navigator.share({ text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(texto + '\n' + url); toast('Link copiado ✓ Pegalo en WhatsApp'); } catch (e) { prompt('Copiá este link:', url); }
+  });
+
+  // El empleado abrió la invitación.
+  let invitacion = null;
+  function mostrarUnirse(inv) {
+    invitacion = inv;
+    $('#formUnirse').reset(); $('#unirseError').hidden = true;
+    $('#unirseTitulo').textContent = inv.nombre ? `Unirme a ${inv.nombre}` : 'Unirme al equipo';
+    $('#btnUnirseOk').disabled = false; $('#btnUnirseOk').textContent = 'Unirme';
+    $('#dlgUnirse').showModal();
+  }
+  $('#btnUnirseCancelar').addEventListener('click', () => { $('#dlgUnirse').close(); if (!S.local) mostrarConectar(); });
+  $('#formUnirse').addEventListener('submit', async e => {
+    e.preventDefault();
+    const nombre = e.target.nombre.value.trim().slice(0, 40), err = $('#unirseError'), b = $('#btnUnirseOk');
+    if (!nombre) { err.textContent = 'Poné tu nombre.'; err.hidden = false; return; }
+    if (!navigator.onLine) { err.textContent = 'Para unirte necesitás internet.'; err.hidden = false; return; }
+    const ya = LS.get('g:nube:nube', null);
+    if (ya && ya.negocio !== invitacion.negocio && !confirm('Este celu ya está en otro negocio de Tiky. Si te unís a este, el otro se cierra en este celu. ¿Seguir?')) return;
+    b.disabled = true; b.textContent = 'Uniéndome…'; err.hidden = true;
+    try {
+      const nube = await unirseNube(invitacion, nombre);
+      guardarNubeEnCelu(nube, Object.assign({}, CONFIG_DEF, { negocio: invitacion.nombre }));
+      $('#dlgUnirse').close();
+      toast(nube.estado === 'activo' ? '¡Listo! Ya estás en el equipo' : 'Listo ✓ Ahora la dueña te tiene que aceptar');
+      entrar('nube');
+    } catch (er) { err.textContent = er.message; err.hidden = false; b.disabled = false; b.textContent = 'Unirme'; }
+  });
 
   $('#btnCompartir').addEventListener('click', async () => {
     const url = location.origin + location.pathname + '?l=' + encodeURIComponent(S.local);
@@ -2045,6 +2332,8 @@
   };
   function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
   function puedeCargar() {
+    // Tiky Equipo en la nube: el empleado carga recién cuando la dueña lo acepta.
+    if (esNube()) return !(S.nube && S.nube.negocio && S.nube.estado !== 'activo');
     if (!soloCelu() || !LICENCIAS) return true;
     return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
   }
@@ -2156,6 +2445,8 @@
     $('#filaSacarPin').hidden = !conPin;
     // En la nube los ajustes son del negocio (los ven todos los celus); el PIN para abrir es solo de Tiky Solo.
     FA.querySelector('.bloque-pin').hidden = !soloCelu();
+    $('#filaTuNombre').hidden = !soyDuenaNube();
+    FA.tuNombre.value = S.config.dueno || '';
     FA.querySelector('.ayuda').textContent = esNube() ? 'Se guardan cifrados y los usan todos los celus de tu negocio.' : 'Se guardan solo en este celu.';
     $('#ajustesError').hidden = true;
     $('#dlgAjustes').showModal();
@@ -2168,12 +2459,13 @@
     const nuevoPin = FA.pinApp.value.trim();
     if (nuevoPin && !FA.sacarPin.checked && !/^\d{4,8}$/.test(nuevoPin)) return error('El PIN tiene que tener entre 4 y 8 números.');
     const medios = FA.medios.value.split(',').map(s => s.trim().slice(0, 100)).filter(Boolean);
-    S.config = {
+    S.config = Object.assign({}, S.config, {
       negocio,
       medios: medios.length ? medios : MEDIOS_DEF,
       moneda: FA.moneda.value.trim().slice(0, 5) || '$',
       persona: FA.persona.value.trim().slice(0, 40) || 'Clienta',
-    };
+    });
+    if (soyDuenaNube()) S.config.dueno = FA.tuNombre.value.trim().slice(0, 40);
     let msg = 'Ajustes guardados ✓';
     if (FA.sacarPin.checked) { LS.del(clave('pinApp')); msg = 'Listo: la app ya no pide PIN'; }
     else if (nuevoPin) {
@@ -2479,7 +2771,15 @@
 
   /* ---------- Arranque ---------- */
   $('#version').textContent = 'Tiky · versión ' + VERSION + (PRUEBA ? ' · página de prueba' : '');
-  if (PRUEBA) {
+  // ¿Abrieron una invitación al equipo (QR o link)?
+  const inv = leerInvitacion();
+  const yaEnNube = LS.get('g:nube:nube', null);
+  if (inv && yaEnNube && (yaEnNube.uid === inv.negocio || yaEnNube.negocio === inv.negocio)) {
+    entrar('nube'); // ya es de este negocio (la dueña probando su QR, o el empleado que lo vuelve a abrir)
+    if (yaEnNube.uid === inv.negocio) toast('Ese link es para tus empleados: ellos lo abren en su celu.');
+  } else if (inv) {
+    mostrarConectar(); mostrarUnirse(inv);
+  } else if (PRUEBA) {
     // Siempre la demo, con un cartel que lo aclara, y sin los links que cambian de local o cierran sesión.
     // Siempre la demo… salvo que se pida probar Tiky Equipo en la nube (prueba.html?l=nube).
     $('#demo').innerHTML = '🧪 Página de prueba · datos de ejemplo (no toca tus datos reales) · <a href="?l=nube">Probar Tiky Equipo en la nube →</a>';
