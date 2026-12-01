@@ -14,28 +14,39 @@
 <script>
   // Aplica el tema elegido antes de pintar, así no "parpadea" al abrir.
   try { var t = localStorage.getItem('tema'); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}
+  // Y el color elegido (cada uno en su celu), así la entrada animada ya sale con ese color.
+  try { var c = localStorage.getItem('color'); if (/^(lila|azul|menta|coral|grafito)$/.test(c)) document.documentElement.dataset.color = c; } catch (e) {}
 </script>
 <style>
   :root {
     --bg: #faf6f4; --card: #ffffff; --ink: #2b2226; --muted: #7a6b70; --line: #eadfdb;
-    --accent: #b8487a; --accent-ink: #ffffff;
+    /* Color principal: cada paleta trae su tono para modo claro y para modo noche (ver "Paletas"). */
+    --a-claro: #b8487a; --a-noche: #e07aa8; --rgb-claro: 184, 72, 122; --rgb-noche: 224, 122, 168;
+    --intro1: #c95a8b; --intro2: #b8487a; --intro3: #9e3a67;
+    --accent: var(--a-claro); --accent-rgb: var(--rgb-claro); --accent-ink: #ffffff;
     --ok-bg: #e3f4e6; --ok: #1f7a3a; --wait-bg: #fff0de; --wait: #b45309;
     --danger: #b3261e; --radius: 14px;
   }
+  /* Paletas: Rosa Tiky (la de arriba), Lila, Azul, Menta, Coral y Grafito */
+  :root[data-color="lila"] { --a-claro: #7c4dbd; --a-noche: #b593ec; --rgb-claro: 124, 77, 189; --rgb-noche: 181, 147, 236; --intro1: #9066d2; --intro2: #7c4dbd; --intro3: #623a9f; }
+  :root[data-color="azul"] { --a-claro: #2c6bd1; --a-noche: #82b2ff; --rgb-claro: 44, 107, 209; --rgb-noche: 130, 178, 255; --intro1: #4683e2; --intro2: #2c6bd1; --intro3: #1f54ab; }
+  :root[data-color="menta"] { --a-claro: #1b8268; --a-noche: #5fd3b0; --rgb-claro: 27, 130, 104; --rgb-noche: 95, 211, 176; --intro1: #2c9a7e; --intro2: #1b8268; --intro3: #136953; }
+  :root[data-color="coral"] { --a-claro: #c9512f; --a-noche: #ff9a7e; --rgb-claro: 201, 81, 47; --rgb-noche: 255, 154, 126; --intro1: #dc6845; --intro2: #c9512f; --intro3: #a63f22; }
+  :root[data-color="grafito"] { --a-claro: #3d3a40; --a-noche: #cfc8d2; --rgb-claro: 61, 58, 64; --rgb-noche: 207, 200, 210; --intro1: #56525b; --intro2: #3d3a40; --intro3: #28262b; }
   :root { color-scheme: light; }
   /* Modo noche: automático (si el celu está en oscuro y no eligieron "claro") o elegido a mano */
   @media (prefers-color-scheme: dark) {
     :root:not([data-tema="claro"]) {
       color-scheme: dark;
       --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
-      --accent: #e07aa8; --accent-ink: #1b1719;
+      --accent: var(--a-noche); --accent-rgb: var(--rgb-noche); --accent-ink: #1b1719;
       --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
     }
   }
   :root[data-tema="oscuro"] {
     color-scheme: dark;
     --bg: #1b1719; --card: #262023; --ink: #f3ecee; --muted: #a8999e; --line: #3a3135;
-    --accent: #e07aa8; --accent-ink: #1b1719;
+    --accent: var(--a-noche); --accent-rgb: var(--rgb-noche); --accent-ink: #1b1719;
     --ok-bg: #16351f; --ok: #7ad69a; --wait-bg: #3d2a12; --wait: #f6b26b; --danger: #f2948c;
   }
   .botones { display: flex; gap: 8px; flex: none; }
@@ -96,6 +107,15 @@
   .codigo-grande { margin: 4px 0 14px; padding: 14px 10px; border-radius: 12px; background: var(--bg); border: 2px dashed var(--accent);
     font: 700 19px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center; word-break: break-all; }
   #dlgCodigo .celu.dos-botones { margin: 0 0 14px; }
+  .colores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .colores label { position: relative; display: grid; justify-items: center; gap: 6px; margin: 0; padding: 10px 4px;
+    border: 2px solid var(--line); border-radius: 14px; color: var(--ink); cursor: pointer; transition: border-color .2s, transform .15s; }
+  .colores input { position: absolute; opacity: 0; pointer-events: none; }
+  .colores span { width: 34px; height: 34px; border-radius: 50%; background: var(--m); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .25); }
+  .colores small { font-size: 12px; }
+  .colores label:has(input:checked) { border-color: var(--accent); }
+  .colores input:checked + span { animation: pop .35s var(--rebote); }
+  .colores input:checked + span::after { content: "✓"; display: grid; place-items: center; height: 100%; color: #fff; font-weight: 800; }
   .qr { display: grid; place-items: center; margin: 0 auto 12px; padding: 12px; width: 236px; height: 236px; background: #fff; border-radius: 16px; }
   .qr img, .qr svg { width: 212px; height: 212px; image-rendering: pixelated; }
   .miembro { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -166,7 +186,7 @@
   .fab { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
     max-width: 528px; margin: 0 auto; padding: 16px; border: 0; border-radius: 16px;
     background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 17px; font-weight: 700;
-    box-shadow: 0 6px 20px rgba(184, 72, 122, .35); }
+    box-shadow: 0 6px 20px rgba(var(--accent-rgb), .35); }
 
   .conectar { min-height: 100vh; display: flex; align-items: center; padding: 24px 16px; }
   .conectar .caja { width: 100%; max-width: 420px; margin: 0 auto; background: var(--card);
@@ -228,7 +248,7 @@
 
   /* Entrada: el logo de Tiky se dibuja y se va (~1,2 s). La app ya carga por detrás. */
   .intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
-    background: radial-gradient(circle at 50% 40%, #c95a8b, #b8487a 60%, #9e3a67);
+    background: radial-gradient(circle at 50% 40%, var(--intro1), var(--intro2) 60%, var(--intro3));
     animation: introSalir .4s var(--suave) .95s forwards; }
   .intro .logo { display: grid; justify-items: center; gap: 14px; animation: introLogo .4s var(--suave) .95s forwards; }
   .intro svg { width: 92px; height: 92px; overflow: visible; }
@@ -271,7 +291,7 @@
   /* Lista: las tarjetas entran en cascada; la recién cargada brilla; la que cambia "late". */
   @keyframes itemEntra { from { opacity: 0; transform: translateY(14px); } }
   @keyframes itemSale { to { opacity: 0; transform: translateX(48px); } }
-  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(184, 72, 122, .55); } 100% { box-shadow: 0 0 0 14px rgba(184, 72, 122, 0); } }
+  @keyframes resalta { 0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), .55); } 100% { box-shadow: 0 0 0 14px rgba(var(--accent-rgb), 0); } }
   @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.04); } 100% { transform: scale(1); } }
   .entra { animation: itemEntra .42s var(--suave) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
   .item.resalta { animation: itemEntra .42s var(--suave) backwards, resalta .9s ease-out .3s; }
@@ -288,6 +308,23 @@
 
   /* Números de arriba: cuando cambian, la tarjetita late. */
   .stat.late { animation: pop .45s var(--rebote); }
+
+  /* Al cambiar de pestaña, la lista entra desde el costado hacia donde te moviste. */
+  @keyframes entraDer { from { opacity: 0; transform: translateX(36px); } }
+  @keyframes entraIzq { from { opacity: 0; transform: translateX(-36px); } }
+  #lista[data-dir="der"] .entra { animation-name: entraDer; }
+  #lista[data-dir="izq"] .entra { animation-name: entraIzq; }
+
+  /* Festejo al guardar: la tilde de Tiky se dibuja en el centro. */
+  .festejo { position: fixed; left: 50%; top: 42%; z-index: 60; display: grid; justify-items: center; gap: 8px;
+    transform: translate(-50%, -50%); pointer-events: none; animation: festejo 1.05s var(--suave) forwards; }
+  .festejo svg { width: 92px; height: 92px; filter: drop-shadow(0 10px 24px rgba(var(--accent-rgb), .45)); }
+  .festejo circle { fill: var(--accent); transform-origin: 50px 50px; animation: festejoCirculo .45s var(--rebote) both; }
+  .festejo path { fill: none; stroke: var(--accent-ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 100; stroke-dashoffset: 100; animation: introTilde .35s var(--suave) .15s forwards; }
+  .festejo b { background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 999px; font-size: 14px; }
+  @keyframes festejoCirculo { from { transform: scale(.3); opacity: 0; } }
+  @keyframes festejo { 0%, 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -58%) scale(.92); } }
 
   /* Botones: se "hunden" un poquito al tocarlos. */
   button { transition: transform .14s ease, background-color .25s, color .25s, border-color .25s, opacity .2s; }
@@ -339,6 +376,7 @@
       <button class="link" id="btnEntrarNegocio">Ya tengo mi negocio: entrar</button><span id="sepEntrar"> ·</span>
       <button class="link" id="btnDemo">Solo quiero probar (demo)</button>
     </p>
+    <p style="text-align:center;margin:10px 0 0;font-size:12px"><a href="privacidad.html" target="_blank" rel="noopener" style="color:var(--muted)">Privacidad</a></p>
   </div>
 </section>
 
@@ -353,7 +391,7 @@
           <p class="quien" id="quien" hidden></p>
         </div>
         <div class="botones">
-          <button class="icono" id="btnTema" aria-label="Cambiar entre modo claro y noche" title="Modo claro / noche">🌓</button>
+          <button class="icono" id="btnTema" aria-label="Apariencia: modo y color" title="Apariencia: modo y color">🎨</button>
           <button class="icono" id="btnActualizar" aria-label="Actualizar" title="Actualizar">↻</button>
         </div>
       </div>
@@ -396,7 +434,7 @@
     <span id="lnkCompartir"><button class="link" id="btnCompartir">Compartir link de este local</button> · </span>
     <button class="link" id="btnCambiar">Cambiar de local</button> ·
     <button class="link" id="btnSalir">Cerrar sesión</button>
-    <p class="version" id="version"></p>
+    <p class="version"><span id="version"></span> · <a href="privacidad.html" target="_blank" rel="noopener">Privacidad</a></p>
   </footer>
 
   <button class="fab" id="btnNueva">+ Agregar clienta</button>
@@ -494,10 +532,12 @@
     <p class="marca">✓ Tiky</p>
     <h2 id="cuentaTitulo">Crear mi negocio</h2>
     <p class="ayuda" id="cuentaAyuda"></p>
+    <label id="filaCodigoAct">Código de activación<input name="codigoAct" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TKY-XXXX-XXXX"></label>
     <label id="filaNegocio">Nombre del negocio<input name="negocio" autocomplete="organization" placeholder="Ej: Uñas Caro"></label>
     <label>Tu mail<input name="mail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false"></label>
     <label>Contraseña<input name="clave" type="password" autocomplete="current-password" placeholder="Mínimo 6 letras o números"></label>
     <p class="error" id="cuentaError" hidden></p>
+    <p class="ayuda" id="notaPrivacidad" style="font-size:12px;margin:-4px 0 12px">Al crear tu negocio aceptás la <a href="privacidad.html" target="_blank" rel="noopener">política de privacidad</a>: tus datos van cifrados y nadie de Tiky los puede leer.</p>
     <button type="submit" class="pri ancho" id="btnCuentaOk">Crear</button>
     <p style="text-align:center;margin:14px 0 0">
       <button type="button" class="link" id="btnOlvideClave" hidden>Me olvidé la contraseña</button>
@@ -543,6 +583,34 @@
     </div>
     <p class="error" id="miembrosError" hidden></p>
     <button type="button" class="link cancelar" id="btnMiembrosCerrar">Cerrar</button>
+  </form>
+</dialog>
+
+<!-- Apariencia: modo y color (cada uno en su celu) -->
+<dialog id="dlgApariencia">
+  <form novalidate>
+    <h2>🎨 Apariencia</h2>
+    <fieldset>
+      <legend>Modo</legend>
+      <div class="chips" id="elegirTema">
+        <label class="chip"><input type="radio" name="tema" value="auto"><span>🌓 Automático</span></label>
+        <label class="chip"><input type="radio" name="tema" value="claro"><span>☀️ Claro</span></label>
+        <label class="chip"><input type="radio" name="tema" value="oscuro"><span>🌙 Noche</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Color</legend>
+      <div class="colores" id="elegirColor">
+        <label><input type="radio" name="color" value="rosa"><span style="--m:#b8487a"></span><small>Rosa Tiky</small></label>
+        <label><input type="radio" name="color" value="lila"><span style="--m:#7c4dbd"></span><small>Lila</small></label>
+        <label><input type="radio" name="color" value="azul"><span style="--m:#2c6bd1"></span><small>Azul</small></label>
+        <label><input type="radio" name="color" value="menta"><span style="--m:#1b8268"></span><small>Menta</small></label>
+        <label><input type="radio" name="color" value="coral"><span style="--m:#c9512f"></span><small>Coral</small></label>
+        <label><input type="radio" name="color" value="grafito"><span style="--m:#3d3a40"></span><small>Grafito</small></label>
+      </div>
+    </fieldset>
+    <p class="ayuda" style="margin:0 0 14px">Se guarda solo en este celu: cada persona del equipo puede elegir el suyo.</p>
+    <button type="button" class="pri ancho" id="btnAparienciaOk">Listo</button>
   </form>
 </dialog>
 
@@ -637,6 +705,18 @@
 
   /* ---------- Movimiento ---------- */
   const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Vibración cortita (en los celus que la tienen, sobre todo Android): se siente "app".
+  const vibrar = (ms = 12) => { try { if (navigator.vibrate && !sinMovimiento()) navigator.vibrate(ms); } catch (e) {} };
+  // Festejo al guardar: la tilde de Tiky se dibuja en el centro y se va.
+  function festejar(texto) {
+    if (sinMovimiento()) return;
+    const f = document.createElement('div');
+    f.className = 'festejo';
+    f.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><path pathLength="100" d="M29 52 L44 67 L72 37"/></svg>'
+      + (texto ? `<b>${esc(texto)}</b>` : '');
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 1100);
+  }
 
   // La animación de entrada se saca sola. Después, la app ya no espera al logo.
   setTimeout(() => { const i = $('#intro'); if (i) i.remove(); document.body.classList.remove('con-intro'); }, 1500);
@@ -667,9 +747,9 @@
   };
   // Cambiala cada vez que subas una versión nueva: se ve abajo de todo en la app,
   // y todos los celus que la tengan abierta reciben el aviso "Hay una versión nueva".
-  const VERSION = '4.9';
+  const VERSION = '5.0';
   // Lo que se muestra una vez después de actualizar. Escribí qué cambió (o dejalo vacío '').
-  const NOVEDADES = 'Tildá ahora se llama Tiky: es la misma app, con todos tus datos. Y si la usás solo en este celu, ahora podés ponerle un PIN para abrirla, desde ⚙ Ajustes.';
+  const NOVEDADES = '¡Tiky 5.0! Elegí tu color y el modo noche tocando 🎨 arriba. Animaciones nuevas al guardar y al cambiar de pestaña. Y nuevo plan Tiky Equipo: cada empleado carga desde su celu, todo cifrado y en vivo.';
 
   // Link /exec de tu planilla "Licencias Tiky". Vacío = "Tiky Solo" se usa sin código de activación.
   let LICENCIAS = 'https://script.google.com/macros/s/AKfycbzPpcYv0FqMDbwNguV_YAWKVI2fF-9v-ac3bAbThC6KdYIDOhdg8tdDFWW8IZf7hAJ-_A/exec';
@@ -821,7 +901,7 @@
     appId: '1:866183210373:web:62fbad236fc4e7ca4f50ec',
   };
   const FIREBASE_VERSION = '10.14.1';
-  const NUBE_LISTA = false; // true cuando Tiky Equipo en la nube esté terminado y probado (se muestra en la app oficial)
+  const NUBE_LISTA = true; // true cuando Tiky Equipo en la nube esté terminado y probado (se muestra en la app oficial)
   const esNube = () => S.local === 'nube';
   const errorRed = m => Object.assign(new Error(m || (navigator.onLine ? 'No se pudo conectar' : 'Sin conexión')), { red: true });
 
@@ -906,22 +986,35 @@
   }
 
   /* ---------- Cuenta de la dueña ---------- */
-  async function crearNegocioNube(nombre, mail, clave) {
+  async function crearNegocioNube(nombre, mail, clave, codigoAct) {
     const { U, F, auth, db } = await cargarFirebase();
     let cred;
     try { cred = await conTiempo(U.createUserWithEmailAndPassword(auth, mail, clave)); }
     catch (e) { throw new Error(msgCuenta(e)); }
     const n = cred.user.uid, codigo = nuevoCodigoLlave(), k = await llaveDesdeCodigo(codigo);
+    // El código de activación queda atado AL NEGOCIO (no a un celu): sirve para todos los celus de la dueña.
+    let licencia = null;
+    if (codigoAct) {
+      try {
+        const d = await pedirLicencia('activar', codigoAct, 'neg-' + n);
+        licencia = { codigo: codigoAct, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
+        nombre = d.negocio || nombre || 'Mi negocio';
+      } catch (e) {
+        try { await U.deleteUser(cred.user); } catch (er) {} // no queda una cuenta a medias
+        throw new Error(e.red ? 'No hay conexión. Para crear el negocio necesitás internet.' : e.message);
+      }
+    }
     const ahora = F.serverTimestamp();
     const config = { negocio: nombre, medios: MEDIOS_DEF, moneda: '$', persona: 'Clienta' };
     try {
-      await conTiempo(F.setDoc(F.doc(db, 'negocios', n), { nombre: await cifrar(k, nombre), verificador: await cifrar(k, { tiky: 1 }), creado: ahora }));
+      await conTiempo(F.setDoc(F.doc(db, 'negocios', n), Object.assign({ nombre: await cifrar(k, nombre), verificador: await cifrar(k, { tiky: 1 }), creado: ahora },
+        codigoAct ? { licencia: await cifrar(k, codigoAct) } : {})));
       await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'miembros', n), { rol: 'dueno', estado: 'activo', nombre: await cifrar(k, 'Dueño/a'), creado: ahora }));
       await conTiempo(F.setDoc(F.doc(db, 'negocios', n, 'config', 'general'), { datos: await cifrar(k, config), actualizado: ahora, borrado: false }));
     } catch (e) { throw errorNube(e); }
     // Mail de "Confirmá tu correo" (así sabemos que el mail es real y sirve para recuperar la contraseña).
     try { await conTiempo(U.sendEmailVerification(cred.user), 10000); } catch (e) {}
-    return { nube: { uid: n, mail, codigo, marcas: {}, verificado: false }, config };
+    return { nube: { uid: n, mail, codigo, marcas: {}, verificado: false }, config, licencia };
   }
   async function entrarNube(mail, clave) {
     const { U, F, auth, db } = await cargarFirebase();
@@ -977,6 +1070,12 @@
     } catch (e) { throw errorNube(e); }
     return { uid: u.uid, negocio: inv.negocio, codigo: inv.codigo, rol: 'empleado', estado, nombre, marcas: {} };
   }
+  // La dueña activó (o cambió) el código: queda guardado cifrado en el negocio, para todos sus celus.
+  async function guardarLicenciaNube(codigoAct) {
+    const { F, db } = await cargarFirebase();
+    try { await conTiempo(F.updateDoc(F.doc(db, 'negocios', negocioNube()), { licencia: await cifrar(await llaveActual(), codigoAct) })); }
+    catch (e) { throw errorNube(e); }
+  }
   // La dueña acepta, da de baja o rechaza.
   async function cambiarMiembro(uid, estado) {
     const { F, db } = await cargarFirebase();
@@ -1019,6 +1118,16 @@
         // La dueña: ¿ya confirmó su mail?
         try { await conTiempo(u.reload(), 8000); } catch (e) {}
         S.nube.verificado = !!(fb.auth.currentUser || u).emailVerified;
+      }
+
+      // Licencia del negocio: el código está guardado (cifrado) en el negocio. Así un empleado, o la dueña
+      // en un celu nuevo, sabe qué código chequear sin tener que escribirlo.
+      if (LICENCIAS && !S.licencia) {
+        const neg = await conTiempo(F.getDoc(F.doc(db, 'negocios', n)));
+        const cod = neg.exists() && neg.data().licencia;
+        if (cod) {
+          try { S.licencia = { codigo: await descifrar(k, cod), negocio: '', vence: '', estado: 'activo', motivo: '', verificada: 0 }; } catch (e) {}
+        }
       }
 
       // 1) Ajustes del negocio y (la dueña) quiénes son del equipo.
@@ -1188,7 +1297,12 @@
         S.necesitaPin = false; S.estado = 'ok'; S.errorMsg = '';
         recalcular(); guardarEnCelu(); render();
         if (d.errores && d.errores.length) toast('Algunos cambios no se guardaron: ' + d.errores.join(' · '), true);
-        if (esNube()) escucharNube(); // desde acá, lo nuevo llega solo
+        if (esNube()) {
+          escucharNube(); // desde acá, lo nuevo llega solo
+          // Licencia del negocio: se chequea igual que en Tiky Solo. Un negocio sin código (creado antes) lo pide.
+          if (LICENCIAS && !S.licencia && soyDuenaNube()) pedirActivacion();
+          else verificarLicencia();
+        }
       } catch (e) {
         if (S.local !== local) return;
         if (e.pin) { S.necesitaPin = true; S.estado = 'error'; S.errorMsg = 'Falta el PIN'; pedirPin(); }
@@ -1367,11 +1481,12 @@
     // Licencia (solo Tiky Solo): si venció o se pasó a otro aparato, se ve todo pero no se carga.
     const puede = puedeCargar();
     $('#btnNueva').hidden = !puede;
-    $('#avisoLicencia').hidden = puede || esNube();
+    $('#avisoLicencia').hidden = puede || empleadoSinAceptar(); // al empleado que espera ya le habla el otro cartel
     if (!puede) {
       // Siempre hay salida: poner un código nuevo (por ej., si la clienta vuelve después de dejar el servicio).
+      // (Un empleado no puede: eso lo hace la dueña.)
       $('#avisoLicencia').innerHTML = esc(msgLicencia())
-        + '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>';
+        + (esNube() && !soyDuenaNube() ? '' : '<button type="button" class="pri ancho otroCodigo" data-act="otro-codigo">Ingresar otro código</button>');
     }
     const info = $('#infoLicencia');
     info.hidden = !(soloCelu() && S.licencia);
@@ -1459,6 +1574,7 @@
     const hacer = () => {
       resaltar = { id, clase: 'late' };
       if (cambio({ t: 'comprobante', id, si })) {
+        vibrar(si ? [12, 40, 18] : 12);
         const dia = r.fecha === hoyISO() ? '' : ' del ' + fmtFecha(r.fecha);
         toast(si ? `Comprobante OK ✓ Se sumaron ${fmtMonto(r.monto)} a lo cobrado${dia}`
                  : `Quedó en espera. ${fmtMonto(r.monto)} no suma hasta que lo muestre`);
@@ -1548,7 +1664,9 @@
     const editando = !!S.editId;
     $('#dlg').close();
     resaltar = { id: r.id, clase: editando ? 'late' : 'resalta' };
-    if (cambio({ t: 'guardar', r })) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
+    const guardado = cambio({ t: 'guardar', r });
+    if (guardado && !editando) { festejar(); vibrar(15); }
+    if (guardado) toast((editando ? 'Cambios guardados ✓' : 'Guardado ✓')
       + (r.comprobante ? '' : ' En espera: se suma a lo cobrado cuando lo muestre')
       + (navigator.onLine || soloCelu() ? '' : ' (se sube cuando vuelva internet)'));
   });
@@ -1688,11 +1806,14 @@
     $('#cuentaAyuda').textContent = crear
       ? 'Con tu mail y una contraseña creás el negocio. Después sumás a tus empleados con un QR. Todo se guarda cifrado: nadie más puede ver tus datos, ni Tiky.'
       : 'Entrá con el mail y la contraseña con los que creaste tu negocio.';
-    $('#filaNegocio').hidden = !crear;
+    // Con licencias, el nombre del negocio viene con el código (como en Tiky Solo).
+    $('#filaNegocio').hidden = !crear || !!LICENCIAS;
+    $('#filaCodigoAct').hidden = !crear || !LICENCIAS;
     F.clave.autocomplete = crear ? 'new-password' : 'current-password';
     $('#btnCuentaOk').textContent = crear ? 'Crear mi negocio' : 'Entrar';
     $('#btnCuentaOk').disabled = false;
     $('#btnOlvideClave').hidden = crear;
+    $('#notaPrivacidad').hidden = !crear;
     $('#cuentaError').hidden = true;
     $('#dlgCuenta').showModal();
   }
@@ -1713,15 +1834,18 @@
     const F = e.target, err = $('#cuentaError'), boton = $('#btnCuentaOk');
     const fallo = t => { err.textContent = t; err.hidden = false; boton.disabled = false; boton.textContent = modoCuenta === 'crear' ? 'Crear mi negocio' : 'Entrar'; };
     const mail = F.mail.value.trim(), clave = F.clave.value, negocio = F.negocio.value.trim().slice(0, 100);
-    if (modoCuenta === 'crear' && !negocio) return fallo('Poné el nombre del negocio.');
+    const codigoAct = fmtCodigo(F.codigoAct.value);
+    if (modoCuenta === 'crear' && LICENCIAS && codigoAct.length < 8) return fallo('Poné el código de activación que te pasaron (tipo TKY-K7M3-Q9PX).');
+    if (modoCuenta === 'crear' && !LICENCIAS && !negocio) return fallo('Poné el nombre del negocio.');
     if (!/^\S+@\S+\.\S+$/.test(mail)) return fallo('Revisá el mail.');
     if (clave.length < 6) return fallo('La contraseña tiene que tener al menos 6 letras o números.');
     if (!navigator.onLine) return fallo('Para esto necesitás internet.');
     err.hidden = true; boton.disabled = true; boton.textContent = modoCuenta === 'crear' ? 'Creando…' : 'Entrando…';
     try {
       if (modoCuenta === 'crear') {
-        const r = await crearNegocioNube(negocio, mail, clave);
+        const r = await crearNegocioNube(negocio, mail, clave, LICENCIAS ? codigoAct : '');
         guardarNubeEnCelu(r.nube, r.config);
+        if (r.licencia) LS.set('g:nube:licencia', r.licencia);
         $('#dlgCuenta').close();
         mostrarCodigoLlave(r.nube.codigo, true, () => entrar('nube'));
       } else {
@@ -2457,16 +2581,23 @@
     return /^(TKY|TLD)[A-Z0-9]{8}$/.test(n) ? `${n.slice(0, 3)}-${n.slice(3, 7)}-${n.slice(7)}` : n;
   };
   function licenciaVencida() { return !!(S.licencia && S.licencia.vence && hoyISO() > S.licencia.vence); }
+  // ¿Este celu está esperando que lo acepten (o lo dieron de baja)? Eso no es un tema de licencia.
+  const empleadoSinAceptar = () => esNube() && !!S.nube && !!S.nube.negocio && S.nube.estado !== 'activo';
   function puedeCargar() {
-    // Tiky Equipo en la nube: el empleado carga recién cuando la dueña lo acepta.
-    if (esNube()) return !(S.nube && S.nube.negocio && S.nube.estado !== 'activo');
-    if (!soloCelu() || !LICENCIAS) return true;
+    if (empleadoSinAceptar()) return false;
+    if (!(soloCelu() || esNube()) || !LICENCIAS) return true;
     return !!S.licencia && S.licencia.estado === 'activo' && !licenciaVencida();
   }
   function msgLicencia() {
-    if (!S.licencia) return 'Activá Tiky con tu código para empezar a cargar.';
-    const resto = 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
-    if (S.licencia.estado !== 'activo') return `Este aparato ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
+    // Empleado de un negocio con la licencia trabada: lo resuelve la dueña.
+    if (esNube() && !soyDuenaNube()) {
+      return `${S.config.negocio || 'El negocio'} no tiene la licencia de Tiky activa, así que por ahora no se puede cargar. Podés ver tus ventas. Avisale a la dueña.`;
+    }
+    if (!S.licencia) return esNube() ? 'Activá tu negocio con tu código para empezar a cargar.' : 'Activá Tiky con tu código para empezar a cargar.';
+    const resto = esNube()
+      ? 'Vos y tu equipo pueden ver los datos y bajar el Excel. Para seguir cargando, hablá con quien te vendió Tiky.'
+      : 'Podés ver tus datos, bajar el Excel y guardar copia. Para seguir cargando, hablá con quien te vendió Tiky.';
+    if (S.licencia.estado !== 'activo') return `${esNube() ? 'Tu negocio' : 'Este aparato'} ya no tiene la licencia activa (${S.licencia.motivo || 'revisala'}). ${resto}`;
     return `Tu licencia venció el ${fmtDia(S.licencia.vence)}. ${resto}`;
   }
   // Número al azar que identifica a este aparato (no dice nada de la persona).
@@ -2476,12 +2607,14 @@
     return a;
   }
 
-  async function pedirLicencia(accion, codigo) {
+  // Tiky Solo: el código se ata a este aparato. Tiky Equipo: al negocio ("neg-…"), así sirve en todos sus celus.
+  const aparatoLicencia = () => esNube() ? 'neg-' + negocioNube() : aparatoId();
+  async function pedirLicencia(accion, codigo, aparato) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 25000);
     let res;
     try {
-      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparatoId() }), signal: ctrl.signal });
+      res = await fetch(LICENCIAS, { method: 'POST', body: JSON.stringify({ accion, codigo, aparato: aparato || aparatoLicencia() }), signal: ctrl.signal });
     } catch (e) { throw Object.assign(new Error('Sin conexión'), { red: true }); }
     finally { clearTimeout(t); }
     let j;
@@ -2510,6 +2643,14 @@
       const d = await pedirLicencia('activar', codigo);
       S.licencia = { codigo, negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '', verificada: Date.now() };
       S.config = Object.assign({}, S.config, { negocio: d.negocio });
+      if (esNube()) {
+        // Negocio en la nube: el código queda guardado (cifrado) para que lo usen todos sus celus.
+        await guardarLicenciaNube(codigo);
+        cambio({ t: 'config' });
+        $('#dlgActivar').close();
+        toast('¡Negocio activado! ✓');
+        return;
+      }
       guardarEnCelu(); render(); pintarEstado();
       $('#dlgActivar').close();
       toast('¡Tiky activada! ✓');
@@ -2529,7 +2670,7 @@
   // Cada tanto (con internet) confirma que la licencia sigue activa, hasta cuándo, y que no la pasaron a otro aparato.
   let verificando = false;
   async function verificarLicencia() {
-    if (!LICENCIAS || !soloCelu() || !S.licencia || verificando) return;
+    if (!LICENCIAS || !(soloCelu() || esNube()) || !S.licencia || verificando) return;
     const urgente = S.licencia.estado !== 'activo' || licenciaVencida(); // si está trabada, chequea siempre (por si ya renovó)
     // Se chequea cada vez que se abre o se vuelve a la app (como mucho cada 5 minutos):
     // así, si la bloqueás o vence, se traba enseguida (cuando haya internet).
@@ -2537,7 +2678,7 @@
     verificando = true;
     try {
       const d = await pedirLicencia('verificar', S.licencia.codigo);
-      if (!soloCelu() || !S.licencia) return;
+      if (!(soloCelu() || esNube()) || !S.licencia) return;
       if (d.estado === 'activo') {
         Object.assign(S.licencia, { negocio: d.negocio, vence: d.vence || '', estado: 'activo', motivo: '' });
         S.config = Object.assign({}, S.config, { negocio: d.negocio });
@@ -2759,20 +2900,36 @@
   function temaGuardado() { try { const t = localStorage.getItem('tema'); return TEMAS.includes(t) ? t : 'auto'; } catch (e) { return 'auto'; } }
   function aplicarTema(t) {
     if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
-    $('#btnTema').textContent = ICONO_TEMA[t];
-    $('#btnTema').title = NOMBRE_TEMA[t] + ' (tocá para cambiar)';
+    $('#btnTema').title = 'Apariencia: ' + NOMBRE_TEMA[t] + ' (tocá para cambiar modo y color)';
     // La barra de arriba del celu toma el mismo color de fondo.
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   }
+  // 🎨 Apariencia: modo (automático / claro / noche) y color. Se ve el cambio al instante, fundido suave.
+  const COLORES = ['rosa', 'lila', 'azul', 'menta', 'coral', 'grafito'];
+  function colorGuardado() { try { const c = localStorage.getItem('color'); return COLORES.includes(c) ? c : 'rosa'; } catch (e) { return 'rosa'; } }
+  function aplicarColor(c) {
+    if (c === 'rosa') delete document.documentElement.dataset.color; else document.documentElement.dataset.color = c;
+  }
+  const conFundido = fn => (document.startViewTransition && !sinMovimiento()) ? document.startViewTransition(fn) : fn();
   $('#btnTema').addEventListener('click', () => {
-    const t = TEMAS[(TEMAS.indexOf(temaGuardado()) + 1) % TEMAS.length];
-    try { localStorage.setItem('tema', t); } catch (e) {}
-    // Si el celu lo permite, el cambio claro/noche se funde suave en vez de saltar.
-    if (document.startViewTransition && !sinMovimiento()) document.startViewTransition(() => aplicarTema(t));
-    else aplicarTema(t);
-    toast(NOMBRE_TEMA[t]);
+    const d = $('#dlgApariencia');
+    d.querySelector(`input[name=tema][value=${temaGuardado()}]`).checked = true;
+    d.querySelector(`input[name=color][value=${colorGuardado()}]`).checked = true;
+    d.showModal();
   });
+  $('#elegirTema').addEventListener('change', e => {
+    const t = e.target.value;
+    try { localStorage.setItem('tema', t); } catch (er) {}
+    conFundido(() => aplicarTema(t));
+  });
+  $('#elegirColor').addEventListener('change', e => {
+    const c = e.target.value;
+    try { localStorage.setItem('color', c); } catch (er) {}
+    conFundido(() => aplicarColor(c));
+    vibrar(10);
+  });
+  $('#btnAparienciaOk').addEventListener('click', () => $('#dlgApariencia').close());
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => aplicarTema(temaGuardado()));
   aplicarTema(temaGuardado());
 
@@ -2785,7 +2942,10 @@
   $('#buscar').addEventListener('input', e => { S.q = e.target.value.trim(); render(); });
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
     if (S.filtro === b.dataset.filtro) return;
-    S.filtro = b.dataset.filtro; animarTodo = true; render();
+    const orden = ['hoy', 'espera', 'todos'];
+    $('#lista').dataset.dir = orden.indexOf(b.dataset.filtro) > orden.indexOf(S.filtro) ? 'der' : 'izq';
+    S.filtro = b.dataset.filtro; animarTodo = true; vibrar(8); render();
+    setTimeout(() => { delete $('#lista').dataset.dir; }, 700);
   }));
   // Al bajar, la barra de arriba toma una sombrita (se nota que queda fija).
   addEventListener('scroll', () => $('header').classList.toggle('con-sombra', scrollY > 4), { passive: true });
